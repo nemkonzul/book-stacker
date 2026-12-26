@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night shift at the library</title>
+<meta name="claude:search" content="An arcade catching game played with the left and right arrow keys. You push a book trolley along the floor of a library after closing time and catch volumes dropping from the dark, stacking them into a leaning tower. Books fall from random positions at different speeds, and they come faster the higher the stack gets. Three dropped books end the shift. Similar to Kaboom!, Avalanche and Tower Bloxx; a catcher or stacker game with a card-catalogue look.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;1,6..96,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Night library: ink-dark room, one brass reading lamp overhead, card-catalogue typography.
+   Layout: a centred portrait playfield, HUD as a ruled catalogue strip pinned over the canvas top. */
+:root{
+  --ink:#0e1218;
+  --ink-2:#161d26;
+  --wood:#3a2a1d;
+  --paper:#e9dfc8;
+  --paper-dim:#9d947f;
+  --brass:#d7a742;
+  --oxblood:#8e3a38;
+  color-scheme: dark;
+  --mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --display:"Bodoni Moda", "Didot", "Times New Roman", serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--ink); color:var(--paper);
+  font-family:var(--mono);
+  display:flex; align-items:center; justify-content:center;
+  overflow:hidden; -webkit-text-size-adjust:100%;
+}
+#wrap{position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:8px}
+#stage{position:relative; flex:0 0 auto}
+canvas{display:block; border-radius:4px; touch-action:none}
+#ui{position:absolute; inset:0; pointer-events:none; display:flex; flex-direction:column}
+
+/* ---- HUD: a ruled catalogue strip ---- */
+#hud{
+  display:flex; align-items:center; gap:10px;
+  padding:9px 12px 8px;
+  font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--paper-dim);
+  background:linear-gradient(180deg, rgba(14,18,24,.92), rgba(14,18,24,0));
+}
+#hud .n{font-weight:600; color:var(--paper); letter-spacing:.06em; font-variant-numeric:tabular-nums}
+#hud .sp{flex:1 1 auto}
+#lives{display:flex; gap:4px; align-items:center}
+#lives i{width:7px; height:15px; border-radius:1px 2px 2px 1px; background:var(--oxblood); box-shadow:inset -2px 0 0 rgba(233,223,200,.5); transition:opacity .25s, transform .25s}
+#lives i.out{opacity:.16; transform:rotate(16deg) translateY(2px)}
+#mute{
+  pointer-events:auto; background:none; border:1px solid rgba(233,223,200,.22); color:var(--paper-dim);
+  font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+  padding:3px 7px; border-radius:2px; cursor:pointer;
+}
+#mute:hover{color:var(--paper); border-color:rgba(233,223,200,.45)}
+#mute:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
+
+/* ---- Catalogue cards (title / game over / pause) ---- */
+#cards{flex:1 1 auto; display:flex; align-items:center; justify-content:center; padding:0 16px}
+.card{
+  display:none; pointer-events:auto; width:min(330px, 100%);
+  background:var(--paper); color:#231b12;
+  border-radius:3px; padding:20px 20px 17px;
+  box-shadow:0 18px 50px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.4);
+  position:relative; text-align:left;
+}
+.card.on{display:block; animation:rise .4s cubic-bezier(.2,.9,.3,1) both}
+@keyframes rise{from{opacity:0; transform:translateY(14px) rotate(-.6deg)}to{opacity:1; transform:none}}
+.card::after{content:""; position:absolute; left:20px; right:20px; bottom:11px; height:1px; background:rgba(35,27,18,.18)}
+.call{font-size:10px; letter-spacing:.2em; color:#8a7a60; margin:0 0 10px}
+.card h1{
+  font-family:var(--display); font-weight:600; font-size:27px; line-height:1.08;
+  margin:0 0 8px; letter-spacing:-.01em; text-wrap:balance;
+}
+.card h1 em{font-style:italic; font-weight:400}
+.card p{margin:0 0 12px; font-size:12.5px; line-height:1.55; color:#473a2b; max-width:34ch}
+.keys{display:flex; gap:6px; align-items:center; margin:0 0 14px; font-size:11px; color:#5d4e3c; flex-wrap:wrap}
+kbd{
+  font:inherit; font-size:11px; background:#231b12; color:var(--paper);
+  padding:3px 7px; border-radius:3px; box-shadow:0 2px 0 rgba(0,0,0,.35);
+}
+.tally{display:flex; gap:18px; margin:0 0 13px; font-variant-numeric:tabular-nums}
+.tally div{font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a7a60}
+.tally b{display:block; font-family:var(--display); font-size:30px; font-weight:600; letter-spacing:-.01em; color:#231b12; margin-top:1px}
+.go{
+  font:inherit; font-size:11px; letter-spacing:.18em; text-transform:uppercase; font-weight:600;
+  background:#231b12; color:var(--paper); border:0; border-radius:3px;
+  padding:10px 16px; cursor:pointer; transition:background .18s, transform .1s;
+}
+.go:hover{background:#3b2d1e}
+.go:active{transform:translateY(1px)}
+.go:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
+.rule{font-size:10px; color:#8a7a60; letter-spacing:.1em; margin:9px 0 0}
+@media (prefers-reduced-motion: reduce){ .card.on{animation:none} }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv" width="480" height="760" aria-label="Book stacking game"></canvas>
+    <div id="ui">
+      <div id="hud">
+        <span>Shelved <span class="n" id="score">0</span></span>
+        <span id="lives" title="Books you may still drop"><i></i><i></i><i></i></span>
+        <span class="sp"></span>
+        <span>Best <span class="n" id="best">0</span></span>
+        <button id="mute" type="button" aria-pressed="false">Sound on</button>
+      </div>
+      <div id="cards">
+
+        <div class="card on" id="cardTitle">
+          <p class="call">028.5 · ARCADE · CATCHER</p>
+          <h1>Night shift at the <em>library</em></h1>
+          <p>The returns chute jammed and the volumes are coming down out of the dark. Run the trolley under them and stack what you catch.</p>
+          <div class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd><span>move the trolley</span></div>
+          <button class="go" id="btnStart" type="button">Start the shift</button>
+          <p class="rule">Drop three and you are done for the night.</p>
+        </div>
+
+        <div class="card" id="cardOver">
+          <p class="call" id="overCall">028.5 · END OF SHIFT</p>
+          <h1 id="overTitle">Three down</h1>
+          <div class="tally">
+            <div>Shelved<b id="overScore">0</b></div>
+            <div>Best<b id="overBest">0</b></div>
+          </div>
+          <button class="go" id="btnAgain" type="button">Another shift</button>
+          <p class="rule" id="overNote">Press enter to go again.</p>
+        </div>
+
+        <div class="card" id="cardPause">
+          <p class="call">028.5 · SHIFT PAUSED</p>
+          <h1>Back in a minute</h1>
+          <p>The trolley is parked and nothing is falling.</p>
+          <button class="go" id="btnResume" type="button">Resume</button>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- constants ---------------- */
+var W = 480, H = 760;
+var FLOOR = H - 56;            // top of the counter
+var CART_H = 13;
+var CART_TOP = FLOOR - CART_H;
+var SCROLL_AT = 420;           // keep the top of the stack at this screen height
+var LS_BEST = "bookstacker.best", LS_MUTE = "bookstacker.mute";
+
+var SPINES = [
+  {c:"#8e3a38", d:"#5e2321"},  // oxblood
+  {c:"#4d6a4a", d:"#2f4530"},  // moss
+  {c:"#2d5a64", d:"#1a3b43"},  // teal
+  {c:"#5a3d5c", d:"#3a253c"},  // plum
+  {c:"#a06d2a", d:"#6b4718"},  // ochre
+  {c:"#31406a", d:"#1d2744"},  // navy
+  {c:"#7c4a2c", d:"#502d18"}   // tan leather
+];
+var PAGE = "#e3d7bb", PAGE_D = "#bfb093";
+var DEWEY = ["000 Generalities","100 Philosophy","200 Religion","300 Social sciences",
+             "400 Language","500 Pure science","600 Technology","700 The arts",
+             "800 Literature","900 History"];
+
+/* ---------------- dom ---------------- */
+var cv = document.getElementById("cv");
+var ctx = cv.getContext("2d");
+var stage = document.getElementById("stage");
+var wrap = document.getElementById("wrap");
+var elScore = document.getElementById("score");
+var elBest  = document.getElementById("best");
+var elLives = document.getElementById("lives").children;
+var elMute  = document.getElementById("mute");
+var cardTitle = document.getElementById("cardTitle");
+var cardOver  = document.getElementById("cardOver");
+var cardPause = document.getElementById("cardPause");
+
+var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- state ---------------- */
+var G = {
+  phase: "title",          // title | play | paused | over
+  score: 0, lives: 3, best: 0,
+  books: [], stack: [], puffs: [], toast: null,
+  shift: 0, shake: 0, flash: 0, glow: 0,
+  spawnIn: 0.55, milestone: 0, caught: 0
+};
+var cart = { cx: W/2, vx: 0, w: 92 };
+var keys = {};
+var pointerX = null;
+
+/* ---------------- helpers ---------------- */
+function rnd(a, b){ return a + Math.random()*(b-a); }
+function pick(a){ return a[(Math.random()*a.length)|0]; }
+function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
+function store(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function load(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+
+function rr(x, y, w, h, r){
+  if (ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return; }
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r, y); ctx.arcTo(x+w, y, x+w, y+h, r); ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r); ctx.arcTo(x, y, x+w, y, r); ctx.closePath();
+}
+
+/* ---------------- sound ---------------- */
+var AC = null, muted = load(LS_MUTE) === "1";
+function audio(){
+  if (muted) return null;
+  try{
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+    return AC;
+  }catch(e){ return null; }
+}
+function tone(freq, dur, type, vol, slideTo){
+  var ac = audio(); if (!ac) return;
+  var o = ac.createOscillator(), g = ac.createGain();
+  o.type = type || "triangle";
+  o.frequency.setValueAtTime(freq, ac.currentTime);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime + dur);
+  g.gain.setValueAtTime(0.0001, ac.currentTime);
+  g.gain.exponentialRampToValueAtTime(vol || 0.16, ac.currentTime + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+  o.connect(g); g.connect(ac.destination);
+  o.start(); o.stop(ac.currentTime + dur + 0.02);
+}
+function sfxCatch(n){ tone(150 + Math.min(n, 14)*7, 0.11, "triangle", 0.16); tone(430, 0.045, "sine", 0.05); }
+function sfxHeavy(){ tone(96, 0.2, "sawtooth", 0.13, 62); tone(300, 0.07, "triangle", 0.07); }
+function sfxMiss(){ tone(120, 0.26, "square", 0.1, 48); }
+function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
+elMute.addEventListener("click", function(){
+  muted = !muted; store(LS_MUTE, muted ? "1" : "0");
+  elMute.textContent = muted ? "Sound off" : "Sound on";
+  elMute.setAttribute("aria-pressed", muted ? "true" : "false");
+});
+elMute.textContent = muted ? "Sound off" : "Sound on";
+elMute.setAttribute("aria-pressed", muted ? "true" : "false");
+
+/* ---------------- geometry ---------------- */
+function stackH(){
+  var h = 0;
+  for (var i = 0; i < G.stack.length; i++) h += G.stack[i].h;
+  return h;
+}
+function surface(){
+  if (!G.stack.length) return { cx: cart.cx, y: CART_TOP, w: cart.w };
+  var t = G.stack[G.stack.length-1];
+  return { cx: cart.cx + t.dx, y: CART_TOP - stackH(), w: t.w };
+}
+
+/* ---------------- game flow ---------------- */
+function show(card){
+  [cardTitle, cardOver, cardPause].forEach(function(c){ c.classList.toggle("on", c === card); });
+}
+function hudSync(){
+  elScore.textContent = G.score;
+  elBest.textContent = G.best;
+  for (var i = 0; i < 3; i++) elLives[i].classList.toggle("out", i >= G.lives);
+}
+function reset(){
+  G.score = 0; G.lives = 3; G.caught = 0; G.milestone = 0;
+  G.books.length = 0; G.stack.length = 0; G.puffs.length = 0;
+  G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
+  G.spawnIn = 0.55;
+  cart.cx = W/2; cart.vx = 0;
+  hudSync();
+}
+function play(){ if (G.phase === "play") return; if (G.phase !== "paused") reset(); G.phase = "play"; show(null); audio(); }
+function pause(){ if (G.phase !== "play") return; G.phase = "paused"; show(cardPause); }
+function over(){
+  G.phase = "over";
+  if (G.score > G.best){ G.best = G.score; store(LS_BEST, G.best); }
+  document.getElementById("overScore").textContent = G.score;
+  document.getElementById("overBest").textContent = G.best;
+  var t = document.getElementById("overTitle"), n = document.getElementById("overNote");
+  if (G.score === 0){ t.textContent = "Not one book"; n.textContent = "The trolley never got under a single volume."; }
+  else if (G.score < 8){ t.innerHTML = "A short <em>shift</em>"; n.textContent = "Catch the slow ones first and read the fast ones early."; }
+  else if (G.score < 20){ t.textContent = "Respectable"; n.textContent = "Keep the stack centred and it will not run away from you."; }
+  else if (G.score < 40){ t.innerHTML = "The night <em>librarian</em>"; n.textContent = "That tower is taller than the reading lamp."; }
+  else { t.innerHTML = "Head of <em>acquisitions</em>"; n.textContent = "Somebody fetch a taller ladder."; }
+  hudSync();
+  show(cardOver);
+}
+
+/* ---------------- spawning ---------------- */
+function spawn(){
+  var heavy = G.score >= 10 && Math.random() < 0.09;
+  var w = heavy ? 126 : rnd(52, 98);
+  var h = heavy ? 27 : rnd(15, 22);
+  var base = Math.min(465, 132 + G.score * 4.6);
+  var sp = base * (heavy ? 1.32 : rnd(0.74, 1.26));
+  var s = pick(SPINES);
+  G.books.push({
+    cx: rnd(26 + w/2, W - 26 - w/2),
+    y: -G.shift - h - rnd(10, 70),
+    w: w, h: h, vy: sp, s: s, heavy: heavy,
+    rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
+    bands: heavy ? 3 : (Math.random() < 0.5 ? 2 : 1)
+  });
+}
+function spawnWave(){
+  spawn();
+  if (G.score >= 15 && Math.random() < 0.2) spawn();
+  G.spawnIn = Math.max(0.42, 1.55 - G.score * 0.035) * rnd(0.85, 1.15);
+}
+
+/* ---------------- events ---------------- */
+function puff(x, y, n, col){
+  if (reduce) return;
+  for (var i = 0; i < n; i++){
+    G.puffs.push({ x: x + rnd(-10, 10), y: y + rnd(-4, 4), vx: rnd(-70, 70), vy: rnd(-95, -20),
+                   r: rnd(2, 6), life: 1, col: col || "#6b6250" });
+  }
+}
+function caught(b){
+  var surf = surface();
+  var dx = b.cx - cart.cx;
+  var lo = (surf.cx - cart.cx) - surf.w * 0.4;
+  var hi = (surf.cx - cart.cx) + surf.w * 0.4;
+  dx = clamp(dx, lo, hi);
+  G.stack.push({ dx: dx, w: b.w, h: b.h, s: b.s, heavy: b.heavy, bands: b.bands, pop: 1 });
+  b.dead = true;
+  G.caught++;
+  G.score += b.heavy ? 3 : 1;
+  G.glow = 1;
+  if (!reduce) G.shake = Math.min(0.5, (b.heavy ? 7 : 3.2));
+  puff(b.cx, surf.y, b.heavy ? 7 : 3, "#8a7f66");
+  if (b.heavy) sfxHeavy(); else sfxCatch(G.stack.length);
+  var m = Math.floor(G.score / 10);
+  if (m > G.milestone && m < DEWEY.length){
+    G.milestone = m;
+    G.toast = { text: DEWEY[m], t: 2.4 };
+    sfxLevel();
+  }
+  hudSync();
+}
+function dropped(b, side){
+  if (G.phase !== "play") { b.dead = true; return; }
+  if (side){ b.tumble = true; b.vr = side * rnd(4, 8); b.vx = side * rnd(60, 150); b.vy *= 0.6; }
+  else { b.dead = true; puff(b.cx, FLOOR, 12); }
+  G.lives--;
+  G.flash = 1;
+  if (!reduce) G.shake = 7;
+  sfxMiss();
+  hudSync();
+  if (G.lives <= 0) over();
+}
+
+/* ---------------- update ---------------- */
+function step(dt){
+  // trolley
+  var dir = 0;
+  if (keys.left) dir -= 1;
+  if (keys.right) dir += 1;
+  if (pointerX !== null){
+    var d = pointerX - cart.cx;
+    if (Math.abs(d) > 3) dir = d > 0 ? 1 : -1;
+    else { dir = 0; cart.vx *= 0.5; }
+  }
+  if (dir) cart.vx += dir * 2900 * dt;
+  else cart.vx *= Math.pow(0.0016, dt);
+  cart.vx = clamp(cart.vx, -430, 430);
+  cart.cx += cart.vx * dt;
+  var margin = cart.w/2 + 4;
+  if (cart.cx < margin){ cart.cx = margin; cart.vx *= -0.25; }
+  if (cart.cx > W - margin){ cart.cx = W - margin; cart.vx *= -0.25; }
+
+  // falling books
+  G.spawnIn -= dt;
+  if (G.spawnIn <= 0) spawnWave();
+
+  var surf = surface();
+  var visBottom = H - G.shift;
+  var deathY = Math.min(FLOOR + 4, visBottom + 30);
+
+  for (var i = 0; i < G.books.length; i++){
+    var b = G.books[i];
+    var prevBottom = b.y + b.h;
+    b.y += b.vy * dt;
+    if (b.tumble){
+      b.rot += b.vr * dt; b.cx += b.vx * dt; b.vy += 900 * dt;
+      if (b.y > visBottom + 120) b.dead = true;
+      continue;
+    }
+    var bottom = b.y + b.h;
+    if (prevBottom < surf.y && bottom >= surf.y){
+      var ov = Math.min(b.cx + b.w/2, surf.cx + surf.w/2) - Math.max(b.cx - b.w/2, surf.cx - surf.w/2);
+      if (ov >= Math.max(13, b.w * 0.32)){ caught(b); continue; }
+      if (ov > 0){ dropped(b, b.cx > surf.cx ? 1 : -1); continue; }
+    }
+    if (bottom >= deathY){ dropped(b, 0); }
+  }
+  for (var j = G.books.length - 1; j >= 0; j--) if (G.books[j].dead) G.books.splice(j, 1);
+
+  // camera
+  var target = Math.max(0, SCROLL_AT - surface().y);
+  G.shift += (target - G.shift) * Math.min(1, dt * 5);
+
+  // decay
+  for (var k = 0; k < G.stack.length; k++) if (G.stack[k].pop > 0) G.stack[k].pop = Math.max(0, G.stack[k].pop - dt * 5.5);
+  G.shake *= Math.pow(0.0006, dt);
+  G.flash = Math.max(0, G.flash - dt * 2.2);
+  G.glow = Math.max(0, G.glow - dt * 3);
+  if (G.toast){ G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
+
+  for (var p = G.puffs.length - 1; p >= 0; p--){
+    var q = G.puffs[p];
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 240 * dt; q.vx *= 0.96;
+    q.life -= dt * 1.5;
+    if (q.life <= 0) G.puffs.splice(p, 1);
+  }
+}
+
+/* ---------------- draw ---------------- */
+function book(x, y, w, h, s, bands, squash){
+  ctx.save();
+  if (squash){
+    ctx.translate(x + w/2, y + h);
+    ctx.scale(1 + squash*0.08, 1 - squash*0.34);
+    ctx.translate(-(x + w/2), -(y + h));
+  }
+  var r = Math.min(3.5, h/3);
+  rr(x, y, w, h, r); ctx.fillStyle = s.c; ctx.fill();
+  // page block
+  var px = x + Math.max(8, w*0.15), pw = w - (px - x) - 2.5;
+  if (pw > 4){
+    ctx.fillStyle = PAGE; ctx.fillRect(px, y + 2.2, pw, h - 4.4);
+    ctx.fillStyle = PAGE_D;
+    for (var i = 1; i < 3; i++) ctx.fillRect(px, y + 2.2 + (h - 4.4) * i/3, pw, 0.8);
+  }
+  // spine bands
+  ctx.fillStyle = "rgba(215,167,66,.85)";
+  for (var g = 0; g < bands; g++){
+    var by = y + h * (g + 1)/(bands + 1) - 0.7;
+    ctx.fillRect(x + 2.5, by, Math.max(4, w*0.15) - 4, 1.4);
+  }
+  // edges
+  ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.fillRect(x + r, y, w - r*2, 1);
+  ctx.fillStyle = s.d; ctx.fillRect(x + r, y + h - 1.3, w - r*2, 1.3);
+  ctx.restore();
+}
+
+function drawCart(){
+  var x = cart.cx - cart.w/2, y = CART_TOP;
+  // wheels
+  ctx.fillStyle = "#1b1410";
+  [x + 16, x + cart.w - 16].forEach(function(wx){
+    ctx.beginPath(); ctx.arc(wx, y + CART_H + 7, 6.5, 0, 6.2832); ctx.fill();
+  });
+  ctx.strokeStyle = "rgba(215,167,66,.45)"; ctx.lineWidth = 1.2;
+  [x + 16, x + cart.w - 16].forEach(function(wx){
+    ctx.beginPath(); ctx.arc(wx, y + CART_H + 7, 3, 0, 6.2832); ctx.stroke();
+  });
+  // deck
+  rr(x, y, cart.w, CART_H, 3); ctx.fillStyle = "#4a3524"; ctx.fill();
+  ctx.fillStyle = "rgba(215,167,66,.55)"; ctx.fillRect(x + 3, y + 1.5, cart.w - 6, 1.6);
+  ctx.fillStyle = "#2a1d13"; ctx.fillRect(x + 2, y + CART_H - 2, cart.w - 4, 2);
+  // handle
+  ctx.strokeStyle = "#5c4430"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x + 4, y); ctx.lineTo(x - 2, y - 13); ctx.lineTo(x + 14, y - 13); ctx.stroke();
+}
+
+function drawStack(){
+  var y = CART_TOP;
+  var lean = clamp(-cart.vx * 0.010, -3.2, 3.2);
+  for (var i = 0; i < G.stack.length; i++){
+    var b = G.stack[i];
+    y -= b.h;
+    var x = cart.cx + b.dx - b.w/2 + lean * (i + 1) * 0.5;
+    book(x, y, b.w, b.h, b.s, b.bands, b.pop);
+  }
+  // brass marker on the top volume
+  if (G.glow > 0 && G.stack.length){
+    var t = G.stack[G.stack.length-1];
+    ctx.save();
+    ctx.globalAlpha = G.glow * 0.55;
+    ctx.strokeStyle = "#d7a742"; ctx.lineWidth = 2;
+    rr(cart.cx + t.dx - t.w/2 - 3, y - 3, t.w + 6, t.h + 6, 5); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawRoom(){
+  // lamp glow
+  var g = ctx.createRadialGradient(W/2, -40, 20, W/2, -40, 430);
+  g.addColorStop(0, "rgba(215,167,66,.30)");
+  g.addColorStop(.45, "rgba(215,167,66,.10)");
+  g.addColorStop(1, "rgba(215,167,66,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 460);
+  // top shelf silhouette
+  ctx.fillStyle = "#1c242e";
+  for (var i = 0; i < 26; i++){
+    var bw = 9 + ((i * 37) % 9), bh = 24 + ((i * 53) % 16);
+    ctx.fillRect(6 + i * 18.2, 10 + (16 - bh/2) * 0 + (40 - bh), bw, bh);
+  }
+  ctx.fillStyle = "#2b2016"; ctx.fillRect(0, 40, W, 7);
+  ctx.fillStyle = "rgba(215,167,66,.2)"; ctx.fillRect(0, 40, W, 1);
+}
+
+function drawFloor(){
+  ctx.fillStyle = "#2b2016"; ctx.fillRect(0, FLOOR, W, H - FLOOR + 200);
+  ctx.fillStyle = "rgba(215,167,66,.3)"; ctx.fillRect(0, FLOOR, W, 1.4);
+  ctx.fillStyle = "rgba(0,0,0,.22)";
+  for (var i = 0; i < 7; i++) ctx.fillRect(0, FLOOR + 9 + i * 9, W, 1);
+  // trolley shadow
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath(); ctx.ellipse(cart.cx, FLOOR + 10, cart.w/2 + 6, 5, 0, 0, 6.2832); ctx.fill();
+}
+
+function drawToast(){
+  if (!G.toast) return;
+  var a = Math.min(1, G.toast.t / 0.45);
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.font = '600 11px "IBM Plex Mono", monospace';
+  ctx.textAlign = "center";
+  var tw = ctx.measureText(G.toast.text).width + 26;
+  rr(W/2 - tw/2, 62, tw, 26, 3); ctx.fillStyle = "rgba(233,223,200,.93)"; ctx.fill();
+  ctx.fillStyle = "#231b12"; ctx.fillText(G.toast.text, W/2, 79);
+  ctx.restore();
+}
+
+function render(){
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0e1218"; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  if (G.shake > 0.1 && !reduce) ctx.translate(rnd(-G.shake, G.shake), rnd(-G.shake, G.shake));
+
+  drawRoom();
+
+  ctx.save();
+  ctx.translate(0, G.shift);
+  drawFloor();
+  drawCart();
+  drawStack();
+  for (var i = 0; i < G.books.length; i++){
+    var b = G.books[i];
+    if (b.tumble){
+      ctx.save(); ctx.translate(b.cx, b.y + b.h/2); ctx.rotate(b.rot);
+      book(-b.w/2, -b.h/2, b.w, b.h, b.s, b.bands, 0);
+      ctx.restore();
+    } else {
+      book(b.cx - b.w/2, b.y, b.w, b.h, b.s, b.bands, 0);
+    }
+  }
+  for (var p = 0; p < G.puffs.length; p++){
+    var q = G.puffs[p];
+    ctx.globalAlpha = Math.max(0, q.life) * 0.5;
+    ctx.fillStyle = q.col;
+    ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  drawToast();
+  ctx.restore();
+
+  // vignette
+  var v = ctx.createRadialGradient(W/2, H*0.45, H*0.28, W/2, H*0.45, H*0.78);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)");
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+
+  if (G.flash > 0){
+    ctx.fillStyle = "rgba(142,58,56," + (G.flash * 0.26) + ")";
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (G.phase !== "play"){
+    ctx.fillStyle = "rgba(14,18,24,.6)"; ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------------- loop ---------------- */
+var last = 0;
+function frame(ts){
+  if (!last) last = ts;
+  var dt = Math.min(0.05, (ts - last) / 1000);
+  last = ts;
+  if (G.phase === "play") step(dt);
+  else { G.shake *= 0.85; G.flash = Math.max(0, G.flash - dt); }
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ---------------- input ---------------- */
+var LEFT = {ArrowLeft:1, a:1, A:1, KeyA:1}, RIGHT = {ArrowRight:1, d:1, D:1, KeyD:1};
+addEventListener("keydown", function(e){
+  if (LEFT[e.key]) { keys.left = true; pointerX = null; e.preventDefault(); }
+  else if (RIGHT[e.key]) { keys.right = true; pointerX = null; e.preventDefault(); }
+  else if (e.key === " " || e.key === "Enter"){
+    e.preventDefault();
+    if (G.phase === "play") pause();
+    else play();
+  }
+  else if (e.key === "p" || e.key === "P"){ if (G.phase === "play") pause(); else if (G.phase === "paused") play(); }
+  else if (e.key === "Escape"){ pause(); }
+}, {passive:false});
+addEventListener("keyup", function(e){
+  if (LEFT[e.key]) keys.left = false;
+  else if (RIGHT[e.key]) keys.right = false;
+});
+addEventListener("blur", function(){ keys.left = keys.right = false; pause(); });
+
+function toWorld(clientX){
+  var r = cv.getBoundingClientRect();
+  return clamp((clientX - r.left) / r.width * W, 0, W);
+}
+cv.addEventListener("pointerdown", function(e){
+  if (G.phase !== "play"){ play(); return; }
+  cv.setPointerCapture(e.pointerId); pointerX = toWorld(e.clientX);
+});
+cv.addEventListener("pointermove", function(e){ if (pointerX !== null) pointerX = toWorld(e.clientX); });
+["pointerup","pointercancel"].forEach(function(n){ cv.addEventListener(n, function(){ pointerX = null; }); });
+
+document.getElementById("btnStart").addEventListener("click", play);
+document.getElementById("btnAgain").addEventListener("click", function(){ G.phase = "over"; reset(); play(); });
+document.getElementById("btnResume").addEventListener("click", play);
+
+/* ---------------- fit ---------------- */
+function resize(){
+  var aw = wrap.clientWidth - 16, ah = wrap.clientHeight - 16;
+  var s = Math.min(aw / W, ah / H);
+  var cw = Math.max(200, Math.floor(W * s)), ch = Math.floor(H * s);
+  stage.style.width = cw + "px"; stage.style.height = ch + "px";
+  cv.style.width = cw + "px"; cv.style.height = ch + "px";
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+  ctx.textBaseline = "alphabetic";
+}
+addEventListener("resize", resize);
+
+/* ---------------- boot + hot reload state ---------------- */
+function start(saved){
+  resize();
+  var b = parseInt(load(LS_BEST) || "0", 10);
+  G.best = Math.max(isNaN(b) ? 0 : b, saved && saved.best ? saved.best : 0);
+  if (saved && saved.stack && saved.phase === "play"){
+    G.score = saved.score | 0;
+    G.lives = clamp(saved.lives | 0, 1, 3);
+    G.milestone = Math.floor(G.score / 10);
+    G.stack = saved.stack.map(function(r){
+      return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, pop: 0 };
+    });
+    G.shift = Math.max(0, SCROLL_AT - (CART_TOP - stackH()));
+    G.phase = "paused"; show(cardPause);
+  }
+  hudSync();
+  requestAnimationFrame(frame);
+}
+if (window.claude && window.claude.hot && window.claude.hot.snapshot){
+  window.claude.hot.snapshot(function(){
+    return {
+      best: G.best, score: G.score, lives: G.lives, phase: G.phase === "play" ? "play" : "idle",
+      stack: G.stack.slice(0, 120).map(function(b){
+        return [Math.round(b.dx*10)/10, Math.round(b.w), Math.round(b.h), SPINES.indexOf(b.s), b.heavy ? 1 : 0, b.bands];
+      })
+    };
+  });
+}
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+
+})();
+</script>
+</body>
+</html>
