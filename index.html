@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Night shift at the library</title>
-<meta name="claude:search" content="An arcade catching game played with the left and right arrow keys. You push a book trolley along the floor of a library after closing time and catch volumes dropping from the dark, stacking them into a leaning tower. Books fall from random positions at different speeds, and they come faster the higher the stack gets. Three dropped books end the shift. Similar to Kaboom!, Avalanche and Tower Bloxx; a catcher or stacker game with a card-catalogue look.">
+<meta name="claude:search" content="An arcade catching game played with the left and right arrow keys. You push a book trolley along the floor of a library after closing time and catch volumes falling from a tall bookcase, stacking them into a leaning tower. Books fall from random positions at different speeds, and they come faster the higher the stack gets. Three dropped books end the shift. Similar to Kaboom!, Avalanche and Tower Bloxx; a catcher or stacker game with a card-catalogue look.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,600;1,6..96,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -141,7 +141,7 @@ kbd{
         <div class="card on" id="cardTitle">
           <p class="call">028.5 · ARCADE · CATCHER</p>
           <h1>Night shift at the <em>library</em></h1>
-          <p>The returns chute jammed and the volumes are coming down out of the dark. Run the trolley under them and stack what you catch.</p>
+          <p>The old bookcase is shaking its volumes loose. Run the trolley under them and stack what you catch.</p>
           <div class="field">
             <label for="who-in">Borrower&rsquo;s name</label>
             <input id="who-in" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Who is on tonight?">
@@ -195,7 +195,8 @@ var CART_TOP = FLOOR - CART_H;
 var SCROLL_AT = 420;           // keep the top of the stack at this screen height
 var LS_BEST = "bookstacker.best", LS_MUTE = "bookstacker.mute";
 var LS_PROF = "bookstacker.profiles", LS_WHO = "bookstacker.player";
-var LS_ID = "bookstacker.id";
+var LS_ID = "bookstacker.id";        // single id from before each name had its own
+var LS_IDS = "bookstacker.ids";      // leaderboard id per player name
 
 /* ------------------------------------------------------------------
    PUBLIC LEADERBOARD
@@ -305,7 +306,7 @@ elMute.textContent = muted ? "Sound off" : "Sound on";
 elMute.setAttribute("aria-pressed", muted ? "true" : "false");
 
 /* ---------------- players (per device, by name) ---------------- */
-var profiles = {}, player = "";
+var profiles = {}, player = "", ids = {};
 
 function loadProfiles(){
   try{ profiles = JSON.parse(load(LS_PROF) || "{}") || {}; }catch(e){ profiles = {}; }
@@ -314,6 +315,18 @@ function loadProfiles(){
   // carry over the single device-wide best from before names existed
   var legacy = parseInt(load(LS_BEST) || "0", 10);
   if (legacy > 0 && !Object.keys(profiles).length) profiles["You"] = legacy;
+  loadIds();
+}
+function validId(id){ return typeof id === "string" && /^[a-z0-9]{8,32}$/.test(id); }
+function loadIds(){
+  try{ ids = JSON.parse(load(LS_IDS) || "{}") || {}; }catch(e){ ids = {}; }
+  if (typeof ids !== "object" || !ids) ids = {};
+  // The old shared id holds this browser's highest score, so it goes to whoever
+  // earned it. Their next post also puts their own name back on that row.
+  var old = load(LS_ID);
+  if (Object.keys(ids).length || !validId(old)) return;
+  var top = Object.keys(profiles).sort(function(a, b){ return bestFor(b) - bestFor(a); })[0];
+  if (top && bestFor(top) > 0){ ids[top] = old; store(LS_IDS, JSON.stringify(ids)); }
 }
 function saveProfiles(){
   try{ store(LS_PROF, JSON.stringify(profiles)); }catch(e){}
@@ -348,20 +361,19 @@ function renderChips(){
 /* ---------------- shared leaderboard (Claude link only) ---------------- */
 var DB = null, myId = null, rows = [], haveRows = false, posting = false, posted = -1;
 
-function clientId(){
-  var id = load(LS_ID) || "";
-  if (!/^[a-z0-9]{8,32}$/.test(id)){
-    id = "";
-    try{
-      var a = new Uint8Array(8);
-      window.crypto.getRandomValues(a);
-      for (var i = 0; i < 8; i++) id += ("0" + a[i].toString(16)).slice(-2);
-    }catch(e){
-      id = (Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 16);
-    }
-    while (id.length < 8) id += "0";
-    store(LS_ID, id);
+function clientId(name){
+  if (validId(ids[name])) return ids[name];
+  var id = "";
+  try{
+    var a = new Uint8Array(8);
+    window.crypto.getRandomValues(a);
+    for (var i = 0; i < 8; i++) id += ("0" + a[i].toString(16)).slice(-2);
+  }catch(e){
+    id = (Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, "").slice(0, 16);
   }
+  while (id.length < 8) id += "0";
+  ids[name] = id;
+  store(LS_IDS, JSON.stringify(ids));
   return id;
 }
 
@@ -434,15 +446,17 @@ function postHttp(){
   if (posting) return;
   var b = bestFor(player);
   if (b <= 0 || b <= posted) return;
+  var who = player;
   posting = true;
   fetch(apiUrl("/score"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: clientId(), name: player, score: b })
+    body: JSON.stringify({ id: clientId(who), name: who, score: b })
   })
     .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
     .then(function(){
-      posted = b; posting = false;
+      if (player === who) posted = b;   // the name may have changed meanwhile
+      posting = false;
       haveRows = true;
       renderBoard();                    // your row, straight away
       return fetchHttpBoard();          // then whatever the server has
@@ -487,9 +501,13 @@ function postClaude(){
   if (!DB || !myId || posting) return;
   var b = bestFor(player);
   if (b <= 0 || b <= posted) return;
+  // one row per Claude account here, so never replace it with a lower score
+  for (var i = 0; i < rows.length; i++) if (rows[i].id === myId && rows[i].best >= b) return;
+  var who = player;
   posting = true;
-  DB.doc("scores/" + myId).set({ alias: player, best: b, when: Date.now() }).then(function(){
-    posted = b; posting = false;
+  DB.doc("scores/" + myId).set({ alias: who, best: b, when: Date.now() }).then(function(){
+    if (player === who) posted = b;
+    posting = false;
   }, function(){
     posting = false;
     boardNote("Your score is kept on this device; this view may not post to the board.");
@@ -525,6 +543,7 @@ function reset(){
   G.books.length = 0; G.stack.length = 0; G.puffs.length = 0;
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
   G.spawnIn = 0.55;
+  buildCase();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
 }
@@ -554,20 +573,57 @@ function over(){
   show(cardOver);
 }
 
+/* ---------------- bookcase ---------------- */
+// Fixed to the top of the screen, just under the HUD. Every falling book is
+// pulled from a slot here; the slot stays empty for a while, then refills.
+var CASE = { x: 8, top: 44, bottom: 159, rows: [101, 152], rowH: 47 };  // rows: shelf surfaces
+var slots = [];
+function buildCase(){
+  slots = [];
+  CASE.rows.forEach(function(floorY, row){
+    var x = CASE.x + 8, end = W - CASE.x - 8, i = 0;
+    while (end - x >= 15){
+      var wide = i % 7 === (row ? 5 : 3);          // wide slots hold the heavy volumes
+      var w = Math.min(wide ? 27 : rnd(15, 22), end - x);
+      if (end - x - w < 15) w = Math.min(27, end - x);
+      slots.push({ cx: x + w/2, floorY: floorY, w: w, len: wide ? 43 : rnd(32, 42),
+                   s: pick(SPINES), wide: wide, bands: wide ? 3 : (Math.random() < 0.5 ? 2 : 1), empty: 0 });
+      x += w; i++;
+    }
+  });
+}
+function takeSlot(w, heavy){
+  var fits = slots.filter(function(s){
+    return !s.empty && s.cx >= 26 + w/2 && s.cx <= W - 26 - w/2;
+  });
+  var same = fits.filter(function(s){ return s.wide === heavy; });
+  return pick(same.length ? same : fits.length ? fits : slots);
+}
+function refillCase(dt){
+  slots.forEach(function(s){
+    if (!s.empty) return;
+    s.empty = Math.max(0, s.empty - dt);
+    if (!s.empty) s.s = pick(SPINES);
+  });
+}
+
 /* ---------------- spawning ---------------- */
 function spawn(){
   var heavy = G.score >= 18 && Math.random() < 0.07;
   var w = heavy ? 126 : rnd(52, 98);
-  var h = heavy ? 27 : rnd(15, 22);
+  var slot = takeSlot(w, heavy);
+  var h = heavy ? 27 : clamp(slot.w, 15, 22);
   var base = Math.min(400, 118 + G.score * 2.5);
   var sp = base * (heavy ? 1.18 : rnd(0.72, 1.12));
-  var s = pick(SPINES);
+  slot.empty = rnd(4, 6);
+  // y starts above the screen; until it reaches the slot the book is drawn
+  // working loose on its shelf, which gives the player a moment's warning.
   G.books.push({
-    cx: rnd(26 + w/2, W - 26 - w/2),
+    cx: clamp(slot.cx, 26 + w/2, W - 26 - w/2), len: slot.len, shelfY: slot.floorY - slot.len/2,
     y: -G.shift - h - rnd(10, 70),
-    w: w, h: h, vy: sp, s: s, heavy: heavy,
+    w: w, h: h, vy: sp, s: slot.s, heavy: heavy,
     rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
-    bands: heavy ? 3 : (Math.random() < 0.5 ? 2 : 1)
+    bands: slot.bands
   });
 }
 function spawnWave(){
@@ -638,6 +694,7 @@ function step(dt){
   if (cart.cx > W - margin){ cart.cx = W - margin; cart.vx *= -0.25; }
 
   // falling books
+  refillCase(dt);
   G.spawnIn -= dt;
   if (G.spawnIn <= 0) spawnWave();
 
@@ -765,25 +822,65 @@ function wall(){
 }
 function drawRoom(){
   // lamp glow
-  var g = ctx.createRadialGradient(W/2, 122, 10, W/2, 122, 300);
+  var g = ctx.createRadialGradient(W/2, 166, 10, W/2, 166, 300);
   g.addColorStop(0, "rgba(255,219,150,.11)");
   g.addColorStop(.45, "rgba(255,219,150,.035)");
   g.addColorStop(1, "rgba(255,219,150,0)");
-  ctx.fillStyle = g; ctx.fillRect(0, 111, W, 320);
-  // a shelf of unlit books near the ceiling, well clear of the HUD
-  var SH = 104, SHH = 48;
-  ctx.fillStyle = "rgba(14,20,28,.30)"; ctx.fillRect(0, SH - SHH, W, SHH);
-  var SHADE = ["#3e4d63", "#46566d", "#384456", "#4b5c74", "#414f66"];
-  for (var x = -5, i = 0; x < W; i++){
-    var bw = 8 + ((i * 37) % 11);
-    var bh = SHH - 5 - ((i * 53) % 11);
-    ctx.fillStyle = SHADE[i % SHADE.length];
-    ctx.fillRect(x, SH - bh, bw, bh);
-    x += bw + 1;
+  ctx.fillStyle = g; ctx.fillRect(0, CASE.bottom, W, 320);
+  drawCase();
+}
+
+// a book standing upright, seen spine-out
+function spine(cx, cy, w, len, s, bands){
+  var x = cx - w/2 + 0.5, y = cy - len/2;
+  w -= 1;
+  ctx.fillStyle = s.c; ctx.fillRect(x, y, w, len);
+  ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(x, y, 1.5, len);
+  ctx.fillStyle = s.d; ctx.fillRect(x + w - 1.5, y, 1.5, len);
+  ctx.fillStyle = "rgba(215,167,66,.8)";
+  for (var i = 0; i < bands; i++) ctx.fillRect(x + 2.5, y + 6 + i*4, w - 5, 1.4);
+  ctx.fillRect(x + 2.5, y + len - 7, w - 5, 1.4);
+}
+function drawCase(){
+  var x = CASE.x, w = W - CASE.x*2;
+  ctx.fillStyle = "rgba(14,20,28,.22)"; ctx.fillRect(x + 4, CASE.bottom, w - 8, 7);
+  ctx.fillStyle = "#5a4130"; ctx.fillRect(x, CASE.top, w, CASE.bottom - CASE.top);
+  CASE.rows.forEach(function(fy){
+    ctx.fillStyle = "#1f1712"; ctx.fillRect(x + 8, fy - CASE.rowH, w - 16, CASE.rowH);
+  });
+  slots.forEach(function(s){
+    if (!s.empty) spine(s.cx, s.floorY - s.len/2, s.w, s.len, s.s, s.bands);
+  });
+  CASE.rows.forEach(function(fy){
+    ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(x + 8, fy - CASE.rowH, w - 16, 5);
+    ctx.fillStyle = "rgba(255,214,130,.28)"; ctx.fillRect(x + 8, fy, w - 16, 1.2);
+  });
+  ctx.fillStyle = "#6d503a"; ctx.fillRect(x - 4, CASE.top, w + 8, 8);
+  ctx.fillStyle = "rgba(255,214,130,.25)"; ctx.fillRect(x - 4, CASE.top, w + 8, 1.2);
+}
+// a book on its way down: upright on the shelf, then tipping flat as it falls
+function drawFalling(b){
+  var cy = b.y + b.h/2, shelf = b.shelfY - G.shift;
+  if (cy < shelf){
+    var near = clamp(1 - (shelf - cy)/90, 0, 1);
+    ctx.save();
+    ctx.translate(b.cx, shelf + near*3);
+    if (!reduce) ctx.rotate(Math.sin(cy * 0.45) * 0.09 * near);
+    spine(0, 0, b.h, b.len, b.s, b.bands);
+    ctx.restore();
+    return;
   }
-  ctx.fillStyle = "#5a4530"; ctx.fillRect(0, SH, W, 7);
-  ctx.fillStyle = "rgba(255,214,130,.16)"; ctx.fillRect(0, SH, W, 1);
-  ctx.fillStyle = "rgba(14,20,28,.20)"; ctx.fillRect(0, SH + 7, W, 5);
+  var t = clamp((cy - shelf)/70, 0, 1);
+  if (t === 1){ book(b.cx - b.w/2, b.y, b.w, b.h, b.s, b.bands, 0); return; }
+  var len = b.len + (b.w - b.len)*t;
+  ctx.save();
+  ctx.translate(b.cx, cy);
+  ctx.rotate((1 - t) * Math.PI/2);
+  book(-len/2, -b.h/2, len, b.h, b.s, b.bands, 0);
+  ctx.rotate(-Math.PI/2);
+  ctx.globalAlpha = 1 - t;
+  spine(0, 0, b.h, len, b.s, b.bands);
+  ctx.restore();
 }
 
 function drawFloor(){
@@ -803,8 +900,8 @@ function drawToast(){
   ctx.font = '600 11px "IBM Plex Mono", monospace';
   ctx.textAlign = "center";
   var tw = ctx.measureText(G.toast.text).width + 26;
-  rr(W/2 - tw/2, 62, tw, 26, 3); ctx.fillStyle = "rgba(233,223,200,.93)"; ctx.fill();
-  ctx.fillStyle = "#231b12"; ctx.fillText(G.toast.text, W/2, 79);
+  rr(W/2 - tw/2, 174, tw, 26, 3); ctx.fillStyle = "rgba(233,223,200,.93)"; ctx.fill();
+  ctx.fillStyle = "#231b12"; ctx.fillText(G.toast.text, W/2, 191);
   ctx.restore();
 }
 
@@ -829,7 +926,7 @@ function render(){
       book(-b.w/2, -b.h/2, b.w, b.h, b.s, b.bands, 0);
       ctx.restore();
     } else {
-      book(b.cx - b.w/2, b.y, b.w, b.h, b.s, b.bands, 0);
+      drawFalling(b);
     }
   }
   for (var p = 0; p < G.puffs.length; p++){
@@ -925,6 +1022,7 @@ addEventListener("resize", resize);
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
   resize();
+  buildCase();
   loadProfiles();
   if (saved && saved.player) player = cleanName(saved.player);
   if (player){ setPlayer(player); } else { renderChips(); }
