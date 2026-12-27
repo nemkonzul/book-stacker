@@ -1,0 +1,13 @@
+name = "book-stacker"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Created by: wrangler kv namespace create SCORES
+# Paste the id it prints here.
+[[kv_namespaces]]
+binding = "SCORES"
+id = "6ee7d06a8fa74b098e2b62985caf0f2e"
+
+# Optional: lock the API to your own site instead of allowing any origin.
+[vars]
+ALLOW_ORIGIN = "https://nemkonzul.github.io"
