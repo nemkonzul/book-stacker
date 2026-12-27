@@ -1163,8 +1163,12 @@ document.getElementById("btnResume").addEventListener("click", function(){ begin
 var TILT = { DEAD: 4, FULL: 30, SPEED: 300 };   // degrees, degrees, units per second
 var tilt = { on: load(LS_TILT) === "1", listening: false, blocked: false, deg: 0 };
 var tiltBtns = document.querySelectorAll(".tilt");
-var canTilt = !!window.DeviceOrientationEvent && window.isSecureContext !== false &&
-              !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+// Any touch screen counts. Checked again on resize, since a browser's phone
+// emulator can be switched on after the page has loaded.
+function canTilt(){
+  return !!window.DeviceOrientationEvent && (navigator.maxTouchPoints > 0 || "ontouchstart" in window ||
+         !!(window.matchMedia && window.matchMedia("(any-pointer: coarse)").matches));
+}
 
 function onTilt(e){
   if (e.beta === null || e.gamma === null) return;
@@ -1184,12 +1188,12 @@ function tiltSpeed(){
 }
 function tiltSync(){
   for (var i = 0; i < tiltBtns.length; i++){
-    tiltBtns[i].hidden = !canTilt;
+    tiltBtns[i].hidden = !canTilt();
     tiltBtns[i].textContent = t(tilt.blocked ? "tiltBlocked" : tilt.on ? "tiltOn" : "tiltOff");
     tiltBtns[i].setAttribute("aria-pressed", tilt.on ? "true" : "false");
   }
 }
-function tiltWaiting(){ return canTilt && tilt.on && !tilt.listening; }
+function tiltWaiting(){ return canTilt() && tilt.on && !tilt.listening; }
 // iPhones only hand over motion data after asking, and only from a tap.
 function startTilt(done){
   function finish(ok){
@@ -1240,7 +1244,7 @@ function resize(){
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
   ctx.textBaseline = "alphabetic";
 }
-addEventListener("resize", resize);
+addEventListener("resize", function(){ resize(); tiltSync(); });
 
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
