@@ -1,8 +1,9 @@
 /**
  * Leaderboard for "Night shift at the library".
- * Cloudflare Worker + KV. Two endpoints:
+ * Cloudflare Worker + KV. Three endpoints:
  *   GET  /board   -> { board: [ { name, score }, ... ] }   top 10, highest first
  *   POST /score   -> { ok: true, best }                    body: { id, name, score }
+ *   GET  /where   -> { country: "HU" }                     visitor's country, or null
  *
  * Needs one KV namespace bound as SCORES.
  * Optional var ALLOW_ORIGIN: your exact site origin, e.g. https://you.github.io
@@ -37,6 +38,12 @@ export default {
         .sort((a, b) => b.score - a.score)
         .slice(0, TOP);
       return json({ board }, cors);
+    }
+
+    // Country only, worked out by Cloudflare from the IP address. Nothing is stored.
+    if (url.pathname === "/where" && request.method === "GET") {
+      const country = (request.cf && request.cf.country) || null;
+      return json({ country }, { ...cors, "Cache-Control": "no-store" });
     }
 
     if (url.pathname === "/score" && request.method === "POST") {

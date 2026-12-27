@@ -24,12 +24,12 @@
   --display:"Bodoni Moda", "Didot", "Times New Roman", serif;
 }
 *{box-sizing:border-box}
-html,body{height:100%}
+html,body{height:100%; height:100dvh}
 body{
   margin:0; background:var(--ink); color:var(--paper);
   font-family:var(--mono);
   display:flex; align-items:center; justify-content:center;
-  overflow:hidden; -webkit-text-size-adjust:100%;
+  overflow:hidden; -webkit-text-size-adjust:100%; touch-action:manipulation;
 }
 #wrap{position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:8px}
 #stage{position:relative; flex:0 0 auto}
@@ -92,7 +92,14 @@ kbd{
 .go:hover{background:#3b2d1e}
 .go:active{transform:translateY(1px)}
 .go:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
-.rule{font-size:10px; color:#8a7a60; letter-spacing:.1em; margin:9px 0 0}
+.rule{font-size:10px; color:#8a7a60; letter-spacing:.1em}
+.card .rule{margin-top:18px}
+.lang{
+  position:absolute; top:13px; right:16px; font:inherit; font-size:10.5px; color:#5d4e3c;
+  background:none; border:0; border-bottom:1px solid rgba(35,27,18,.35); padding:2px 0; cursor:pointer;
+}
+.lang:hover{color:#231b12; border-color:#231b12}
+.lang:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
 /* borrower name + leaderboard */
 .who{color:var(--brass); font-weight:600; letter-spacing:.08em; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .field{margin:0 0 11px}
@@ -111,6 +118,9 @@ kbd{
 }
 .chip:hover{background:rgba(35,27,18,.14); color:#231b12}
 .chip:focus-visible{outline:2px solid var(--brass); outline-offset:1px}
+.tilt{display:block; margin:0 0 13px; font-size:11.5px; padding:6px 12px; border-radius:14px}
+.tilt[hidden]{display:none}
+.tilt[aria-pressed="true"]{background:#231b12; color:var(--paper)}
 .board{margin:0 0 13px; border-top:1px solid rgba(35,27,18,.16); padding-top:10px}
 .board h2{font-size:10px; letter-spacing:.17em; text-transform:uppercase; color:#8a7a60; margin:0 0 7px; font-weight:400}
 .board ol{list-style:none; margin:0; padding:0; font-variant-numeric:tabular-nums}
@@ -120,6 +130,22 @@ kbd{
 .board li .nm{flex:1 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .board li .sc{flex:0 0 auto}
 .board .note{font-size:10px; color:#8a7a60; letter-spacing:.06em; margin:7px 0 0; line-height:1.5}
+#hud{white-space:nowrap}
+@media (max-width:420px){
+  #hud{gap:7px; letter-spacing:.06em}
+  #mute{letter-spacing:.06em}
+  .who{max-width:72px}
+}
+/* no arrow keys on phones, and the space is needed for the board */
+@media (pointer:coarse){
+  .keys{display:none}
+  .field input{font-size:16px}   /* iPhones zoom the page in on anything smaller */
+}
+/* phones: run edge to edge */
+@media (max-width:600px) and (orientation:portrait){
+  #wrap{padding:0}
+  canvas{border-radius:0}
+}
 @media (prefers-reduced-motion: reduce){ .card.on{animation:none} }
 </style>
 </head>
@@ -130,50 +156,54 @@ kbd{
     <div id="ui">
       <div id="hud">
         <span class="who" id="who"></span>
-        <span>Shelved <span class="n" id="score">0</span></span>
+        <span><span data-t="shelved">Shelved</span> <span class="n" id="score">0</span></span>
         <span id="lives" title="Books you may still drop"><i></i><i></i><i></i></span>
         <span class="sp"></span>
-        <span>Best <span class="n" id="best">0</span></span>
+        <span><span data-t="best">Best</span> <span class="n" id="best">0</span></span>
         <button id="mute" type="button" aria-pressed="false">Sound on</button>
       </div>
       <div id="cards">
 
         <div class="card on" id="cardTitle">
-          <p class="call">028.5 · ARCADE · CATCHER</p>
-          <h1>Night shift at the <em>library</em></h1>
-          <p>The old bookcase is shaking its volumes loose. Run the trolley under them and stack what you catch.</p>
+          <button class="lang" id="btnLang" type="button" lang="hu">Magyar</button>
+          <p class="call" data-t="call">028.5 · ARCADE · CATCHER</p>
+          <h1 data-t="title">Night shift at the <em>library</em></h1>
+          <p data-t="intro">The old bookcase is shaking its volumes loose. Run the trolley under them and stack what you catch.</p>
           <div class="field">
-            <label for="who-in">Borrower&rsquo;s name</label>
+            <label for="who-in" data-t="name">Borrower&rsquo;s name</label>
             <input id="who-in" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Who is on tonight?">
           </div>
           <div class="chips" id="chips"></div>
-          <div class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd><span>move the trolley</span></div>
+          <div class="keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd><span data-t="move">move the trolley</span></div>
+          <button class="chip tilt" type="button" aria-pressed="false" hidden></button>
           <div id="mountTitle"></div>
-          <button class="go" id="btnStart" type="button">Start the shift</button>
-          <p class="rule">Drop three and you are done for the night.</p>
+          <button class="go" id="btnStart" type="button" data-t="start">Start the shift</button>
+          <p class="rule" data-t="rule">Drop three and you are done for the night.</p>
         </div>
 
         <div class="card" id="cardOver">
-          <p class="call" id="overCall">028.5 · END OF SHIFT</p>
+          <p class="call" id="overCall" data-t="overCall">028.5 · END OF SHIFT</p>
           <h1 id="overTitle">Three down</h1>
           <div class="tally">
-            <div>Shelved<b id="overScore">0</b></div>
-            <div>Your best<b id="overBest">0</b></div>
+            <div><span data-t="shelved">Shelved</span><b id="overScore">0</b></div>
+            <div><span data-t="yourBest">Your best</span><b id="overBest">0</b></div>
           </div>
+          <button class="chip tilt" type="button" aria-pressed="false" hidden></button>
           <div id="mountOver"></div>
-          <button class="go" id="btnAgain" type="button">Another shift</button>
+          <button class="go" id="btnAgain" type="button" data-t="again">Another shift</button>
           <p class="rule" id="overNote">Press enter to go again.</p>
         </div>
 
         <div class="card" id="cardPause">
-          <p class="call">028.5 · SHIFT PAUSED</p>
-          <h1>Back in a minute</h1>
-          <p>The trolley is parked and nothing is falling.</p>
-          <button class="go" id="btnResume" type="button">Resume</button>
+          <p class="call" data-t="pauseCall">028.5 · SHIFT PAUSED</p>
+          <h1 data-t="pauseTitle">Back in a minute</h1>
+          <p data-t="pauseText">The trolley is parked and nothing is falling.</p>
+          <button class="chip tilt" type="button" aria-pressed="false" hidden></button>
+          <button class="go" id="btnResume" type="button" data-t="resume">Resume</button>
         </div>
 
         <div class="board" id="board" hidden>
-          <h2>Top of the board</h2>
+          <h2 data-t="board">Top of the board</h2>
           <ol id="boardList"></ol>
           <p class="note" id="boardNote"></p>
         </div>
@@ -188,14 +218,18 @@ kbd{
 "use strict";
 
 /* ---------------- constants ---------------- */
-var W = 480, H = 760;
-var FLOOR = H - 56;            // top of the counter
+var W = 480, H_MIN = 760, H_MAX = 1100;
 var CART_H = 13;
-var CART_TOP = FLOOR - CART_H;
+var H, FLOOR, CART_TOP;        // screen height, top of the counter, trolley deck
+function setHeight(h){ H = h; FLOOR = H - 56; CART_TOP = FLOOR - CART_H; }
+setHeight(H_MIN);              // resize() makes it taller on tall screens
 var SCROLL_AT = 420;           // keep the top of the stack at this screen height
 var LS_BEST = "bookstacker.best", LS_MUTE = "bookstacker.mute";
 var LS_PROF = "bookstacker.profiles", LS_WHO = "bookstacker.player";
 var LS_ID = "bookstacker.id";        // single id from before each name had its own
+var LS_TILT = "bookstacker.tilt";
+var LS_LANG = "bookstacker.lang";    // language the player picked, if any
+var LS_GEO = "bookstacker.geo";      // language last chosen from their location
 var LS_IDS = "bookstacker.ids";      // leaderboard id per player name
 
 /* ------------------------------------------------------------------
@@ -219,9 +253,70 @@ var SPINES = [
   {c:"#7c4a2c", d:"#502d18"}   // tan leather
 ];
 var PAGE = "#e3d7bb", PAGE_D = "#bfb093";
-var DEWEY = ["000 Generalities","100 Philosophy","200 Religion","300 Social sciences",
-             "400 Language","500 Pure science","600 Technology","700 The arts",
-             "800 Literature","900 History"];
+
+/* ---------------- language ----------------
+   The English text of every [data-t] element lives in the HTML above and is
+   read from there at start-up. Everything else is listed here. */
+var LANG = "en";
+var TEXT = {
+  en: {
+    docTitle: "Night shift at the library", canvas: "Book stacking game",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player",
+    soundOn: "Sound on", soundOff: "Sound off",
+    tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
+    noScores: "No scores posted yet. Yours would be the first.",
+    reading: "Reading the board\u2026",
+    unreachable: "The board is not reachable right now. Your score is still saved here.",
+    postFailed: "Could not post to the board. Your score is still saved here.",
+    noAnswer: "The board did not answer.",
+    unreadable: "The board could not be read.",
+    notAllowed: "Your score is kept on this device; this view may not post to the board.",
+    // game over: [score below, title, note]
+    over: [
+      [1, "Not one book", "The trolley never got under a single volume."],
+      [8, "A short <em>shift</em>", "Catch the slow ones first and read the fast ones early."],
+      [20, "Respectable", "Keep the stack centred and it will not run away from you."],
+      [40, "The night <em>librarian</em>", "That tower is taller than the reading lamp."],
+      [Infinity, "Head of <em>acquisitions</em>", "Somebody fetch a taller ladder."]
+    ],
+    dewey: ["000 Generalities","100 Philosophy","200 Religion","300 Social sciences",
+            "400 Language","500 Pure science","600 Technology","700 The arts",
+            "800 Literature","900 History"]
+  },
+  hu: {
+    shelved: "Pont", best: "Rekord", yourBest: "Saját rekord",
+    call: "028.5 · ÜGYESSÉGI", title: "Éjszakai műszak a <em>könyvtárban</em>",
+    intro: "Az öreg könyvszekrény sorra hullatja a köteteit. Told alájuk a kocsit, hogy el tudd kapni őket.",
+    name: "Kölcsönző neve", move: "a kocsi mozgatása", start: "Műszak kezdése",
+    rule: "Három leejtett könyv, és a játéknak vége.",
+    overCall: "028.5 · MŰSZAK VÉGE", again: "Új műszak",
+    pauseCall: "028.5 · SZÜNET", pauseTitle: "Mindjárt jövök",
+    pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
+    board: "Ranglista",
+    docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos",
+    soundOn: "Hang be", soundOff: "Hang ki",
+    tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
+    noScores: "Még nincs eredmény. A tiéd lehet az első.",
+    reading: "Ranglista betöltése\u2026",
+    unreachable: "A ranglista most nem érhető el. Az eredményed itt megmarad.",
+    postFailed: "Nem sikerült feltölteni a ranglistára. Az eredményed itt megmarad.",
+    noAnswer: "A ranglista nem válaszol.",
+    unreadable: "A ranglistát nem sikerült beolvasni.",
+    notAllowed: "Az eredményed ezen az eszközön megmarad, de innen nem kerülhet fel a ranglistára.",
+    over: [
+      [1, "Egyetlen könyv sem", "A kocsi egyetlen kötet alá sem ért oda."],
+      [8, "Rövid <em>műszak</em>", "Előbb a lassúkat kapd el, a gyorsakat pedig figyeld időben."],
+      [20, "Szép munka", "Tartsd középen a tornyot, és nem csúszik ki a kezedből."],
+      [40, "Az éjszakai <em>könyvtáros</em>", "Ez a torony magasabb, mint az olvasólámpa."],
+      [Infinity, "A <em>gyarapítás</em> vezetője", "Hozzon valaki egy magasabb létrát!"]
+    ],
+    dewey: ["000 Általános művek","100 Filozófia","200 Vallás","300 Társadalomtudományok",
+            "400 Nyelv","500 Természettudományok","600 Technika","700 Művészetek",
+            "800 Irodalom","900 Történelem"]
+  }
+};
+function t(key){ return TEXT[LANG][key]; }
 
 /* ---------------- dom ---------------- */
 var cv = document.getElementById("cv");
@@ -237,6 +332,7 @@ var cardOver  = document.getElementById("cardOver");
 var cardPause = document.getElementById("cardPause");
 var elWho = document.getElementById("who");
 var inWho = document.getElementById("who-in");
+var elLang = document.getElementById("btnLang");
 var elChips = document.getElementById("chips");
 var elBoard = document.getElementById("board");
 var elBoardList = document.getElementById("boardList");
@@ -277,10 +373,19 @@ function audio(){
   if (muted) return null;
   try{
     if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === "suspended") AC.resume();
+    // iPhones also use "interrupted", after a call, a lock or an app switch
+    if (AC.state !== "running"){
+      var p = AC.resume();
+      if (p && p.catch) p.catch(function(){});
+    }
     return AC;
   }catch(e){ return null; }
 }
+// iPhones only let sound start from a finished tap, not from the press that
+// begins it, so every tap or key press makes sure the audio is awake.
+["click", "touchend", "keydown"].forEach(function(n){
+  document.addEventListener(n, function(){ audio(); }, true);
+});
 function tone(freq, dur, type, vol, slideTo){
   var ac = audio(); if (!ac) return;
   var o = ac.createOscillator(), g = ac.createGain();
@@ -299,11 +404,54 @@ function sfxMiss(){ tone(120, 0.26, "square", 0.1, 48); }
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
 elMute.addEventListener("click", function(){
   muted = !muted; store(LS_MUTE, muted ? "1" : "0");
-  elMute.textContent = muted ? "Sound off" : "Sound on";
-  elMute.setAttribute("aria-pressed", muted ? "true" : "false");
+  audio();                               // turning sound on is a tap, so start it here
+  muteSync();
 });
-elMute.textContent = muted ? "Sound off" : "Sound on";
-elMute.setAttribute("aria-pressed", muted ? "true" : "false");
+function muteSync(){
+  elMute.textContent = t(muted ? "soundOff" : "soundOn");
+  elMute.setAttribute("aria-pressed", muted ? "true" : "false");
+}
+
+/* ---------------- choosing the language ----------------
+   The player's own choice wins. Otherwise the Worker says which country the
+   request came from, and Hungary gets Hungarian. No answer means the last
+   known language, or English on a first visit. */
+function setLang(l){
+  LANG = l === "hu" ? "hu" : "en";
+  document.documentElement.lang = LANG;
+  document.title = t("docTitle");
+  var els = document.querySelectorAll("[data-t]");
+  for (var i = 0; i < els.length; i++) els[i].innerHTML = t(els[i].getAttribute("data-t"));
+  cv.setAttribute("aria-label", t("canvas"));
+  document.getElementById("lives").title = t("livesTip");
+  inWho.placeholder = t("placeholder");
+  elLang.textContent = LANG === "hu" ? "English" : "Magyar";
+  elLang.lang = LANG === "hu" ? "en" : "hu";
+  muteSync();
+  tiltSync();
+  boardNote(noteKey);
+  if (G.phase === "over") overText();
+}
+function initLang(){
+  var els = document.querySelectorAll("[data-t]");
+  for (var i = 0; i < els.length; i++) TEXT.en[els[i].getAttribute("data-t")] = els[i].innerHTML;
+  var chosen = load(LS_LANG);
+  setLang(chosen || load(LS_GEO));
+  if (chosen || !BOARD_API || (window.claude && window.claude.use)) return;
+  fetch(apiUrl("/where"))
+    .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
+    .then(function(d){
+      if (!d || !d.country) return;
+      var l = d.country === "HU" ? "hu" : "en";
+      store(LS_GEO, l);
+      if (!load(LS_LANG) && l !== LANG) setLang(l);
+    })
+    .catch(function(){});
+}
+elLang.addEventListener("click", function(){
+  setLang(LANG === "hu" ? "en" : "hu");
+  store(LS_LANG, LANG);
+});
 
 /* ---------------- players (per device, by name) ---------------- */
 var profiles = {}, player = "", ids = {};
@@ -336,7 +484,7 @@ function bestFor(n){ var v = profiles[n]; return typeof v === "number" && isFini
 function cleanName(n){ return String(n || "").replace(/\s+/g, " ").trim().slice(0, 14); }
 
 function setPlayer(n){
-  player = cleanName(n) || "Player";
+  player = cleanName(n) || t("player");
   if (!(player in profiles)) profiles[player] = 0;
   G.best = bestFor(player);
   posted = -1;
@@ -377,7 +525,8 @@ function clientId(name){
   return id;
 }
 
-function boardNote(t){ elBoardNote.textContent = t || ""; }
+var noteKey = "";
+function boardNote(key){ noteKey = key; elBoardNote.textContent = key ? t(key) : ""; }
 function mountBoard(where){
   var m = document.getElementById(where);
   if (m && elBoard.parentNode !== m) m.appendChild(elBoard);
@@ -400,7 +549,7 @@ function renderBoard(){
   }
 
   if (!list.length){
-    boardNote("No scores posted yet. Yours would be the first.");
+    boardNote("noScores");
     return;
   }
   list.slice(0, 5).forEach(function(r, i){
@@ -423,7 +572,7 @@ function apiUrl(path){ return BOARD_API.replace(/\/+$/, "") + path; }
 
 function initHttpBoard(){
   elBoard.hidden = false;
-  boardNote("Reading the board\u2026");
+  boardNote("reading");
   fetchHttpBoard();
 }
 function fetchHttpBoard(){
@@ -439,7 +588,7 @@ function fetchHttpBoard(){
     })
     .catch(function(){
       elBoard.hidden = false;
-      boardNote("The board is not reachable right now. Your score is still saved here.");
+      boardNote("unreachable");
     });
 }
 function postHttp(){
@@ -463,7 +612,7 @@ function postHttp(){
     })
     .catch(function(){
       posting = false;
-      boardNote("Could not post to the board. Your score is still saved here.");
+      boardNote("postFailed");
     });
 }
 
@@ -471,7 +620,7 @@ function postHttp(){
 function initClaudeBoard(){
   if (!(window.claude && window.claude.use)) return;
   var settled = false;
-  var timer = setTimeout(function(){ if (!settled && !haveRows) boardNote("The board did not answer."); }, 10000);
+  var timer = setTimeout(function(){ if (!settled && !haveRows) boardNote("noAnswer"); }, 10000);
   Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function(r){
     DB = r[0];
     var U = r[1];
@@ -489,7 +638,7 @@ function initClaudeBoard(){
       renderBoard();
     }, function(){
       settled = true; clearTimeout(timer);
-      boardNote("The board could not be read.");
+      boardNote("unreadable");
     });
   }, function(){ clearTimeout(timer); });
 }
@@ -510,7 +659,7 @@ function postClaude(){
     posting = false;
   }, function(){
     posting = false;
-    boardNote("Your score is kept on this device; this view may not post to the board.");
+    boardNote("notAllowed");
   });
 }
 
@@ -563,14 +712,15 @@ function over(){
   mountBoard("mountOver");
   document.getElementById("overScore").textContent = G.score;
   document.getElementById("overBest").textContent = G.best;
-  var t = document.getElementById("overTitle"), n = document.getElementById("overNote");
-  if (G.score === 0){ t.textContent = "Not one book"; n.textContent = "The trolley never got under a single volume."; }
-  else if (G.score < 8){ t.innerHTML = "A short <em>shift</em>"; n.textContent = "Catch the slow ones first and read the fast ones early."; }
-  else if (G.score < 20){ t.textContent = "Respectable"; n.textContent = "Keep the stack centred and it will not run away from you."; }
-  else if (G.score < 40){ t.innerHTML = "The night <em>librarian</em>"; n.textContent = "That tower is taller than the reading lamp."; }
-  else { t.innerHTML = "Head of <em>acquisitions</em>"; n.textContent = "Somebody fetch a taller ladder."; }
+  overText();
   hudSync();
   show(cardOver);
+}
+
+function overText(){
+  var row = t("over").filter(function(o){ return G.score < o[0]; })[0];
+  document.getElementById("overTitle").innerHTML = row[1];
+  document.getElementById("overNote").textContent = row[2];
 }
 
 /* ---------------- bookcase ---------------- */
@@ -655,9 +805,9 @@ function caught(b){
   puff(b.cx, surf.y, b.heavy ? 7 : 3, "#8a7f66");
   if (b.heavy) sfxHeavy(); else sfxCatch(G.stack.length);
   var m = Math.floor(G.score / 10);
-  if (m > G.milestone && m < DEWEY.length){
+  if (m > G.milestone && m < t("dewey").length){
     G.milestone = m;
-    G.toast = { text: DEWEY[m], t: 2.4 };
+    G.toast = { text: t("dewey")[m], t: 2.4 };
     sfxLevel();
   }
   hudSync();
@@ -685,7 +835,9 @@ function step(dt){
     if (Math.abs(d) > 3) dir = d > 0 ? 1 : -1;
     else { dir = 0; cart.vx *= 0.5; }
   }
+  var lean = dir || pointerX !== null ? 0 : tiltSpeed();
   if (dir) cart.vx += dir * 3200 * dt;
+  else if (lean) cart.vx += (lean - cart.vx) * Math.min(1, dt * 8);
   else cart.vx *= Math.pow(0.0016, dt);
   cart.vx = clamp(cart.vx, -470, 470);
   cart.cx += cart.vx * dt;
@@ -995,19 +1147,90 @@ function toWorld(clientX){
   return clamp((clientX - r.left) / r.width * W, 0, W);
 }
 cv.addEventListener("pointerdown", function(e){
-  if (G.phase !== "play"){ play(); return; }
+  if (G.phase !== "play"){ if (!tiltWaiting()) play(); return; }
   cv.setPointerCapture(e.pointerId); pointerX = toWorld(e.clientX);
 });
 cv.addEventListener("pointermove", function(e){ if (pointerX !== null) pointerX = toWorld(e.clientX); });
 ["pointerup","pointercancel"].forEach(function(n){ cv.addEventListener(n, function(){ pointerX = null; }); });
 
-document.getElementById("btnStart").addEventListener("click", play);
-document.getElementById("btnAgain").addEventListener("click", function(){ G.phase = "over"; reset(); play(); });
-document.getElementById("btnResume").addEventListener("click", play);
+document.getElementById("btnStart").addEventListener("click", function(){ begin(play); });
+document.getElementById("btnAgain").addEventListener("click", function(){ begin(function(){ G.phase = "over"; reset(); play(); }); });
+document.getElementById("btnResume").addEventListener("click", function(){ begin(play); });
+
+/* ---------------- tilt steering (phones and tablets, opt-in) ----------------
+   Lean the device left or right to roll the trolley. Raise FULL or lower SPEED
+   to make it gentler. Keys and touch always win over tilt. */
+var TILT = { DEAD: 4, FULL: 30, SPEED: 300 };   // degrees, degrees, units per second
+var tilt = { on: load(LS_TILT) === "1", listening: false, blocked: false, deg: 0 };
+var tiltBtns = document.querySelectorAll(".tilt");
+var canTilt = !!window.DeviceOrientationEvent && window.isSecureContext !== false &&
+              !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+
+function onTilt(e){
+  if (e.beta === null || e.gamma === null) return;
+  var rad = Math.PI/180, b = e.beta*rad, g = e.gamma*rad;
+  // how far the screen's right-hand side points down, whichever way it is rotated
+  var x = Math.cos(b)*Math.sin(g), y = Math.sin(b);
+  var o = window.screen && screen.orientation, a = o ? o.angle : (window.orientation || 0);
+  a = (a + 360) % 360;
+  var s = a === 90 ? y : a === 270 ? -y : a === 180 ? -x : x;
+  tilt.deg = Math.asin(clamp(s, -1, 1))/rad;
+}
+function tiltSpeed(){
+  if (!tilt.on || !tilt.listening) return 0;
+  var d = Math.abs(tilt.deg);
+  if (d <= TILT.DEAD) return 0;
+  return (tilt.deg > 0 ? 1 : -1) * TILT.SPEED * Math.min(1, (d - TILT.DEAD)/(TILT.FULL - TILT.DEAD));
+}
+function tiltSync(){
+  for (var i = 0; i < tiltBtns.length; i++){
+    tiltBtns[i].hidden = !canTilt;
+    tiltBtns[i].textContent = t(tilt.blocked ? "tiltBlocked" : tilt.on ? "tiltOn" : "tiltOff");
+    tiltBtns[i].setAttribute("aria-pressed", tilt.on ? "true" : "false");
+  }
+}
+function tiltWaiting(){ return canTilt && tilt.on && !tilt.listening; }
+// iPhones only hand over motion data after asking, and only from a tap.
+function startTilt(done){
+  function finish(ok){
+    if (ok && !tilt.listening){ addEventListener("deviceorientation", onTilt); tilt.listening = true; }
+    if (!ok) tilt.on = false;
+    tilt.blocked = !ok;
+    tiltSync();
+    if (done) done();
+  }
+  var D = window.DeviceOrientationEvent;
+  if (typeof D.requestPermission !== "function"){ finish(true); return; }
+  D.requestPermission().then(function(v){ finish(v === "granted"); }, function(){ finish(false); });
+}
+function toggleTilt(){
+  tilt.on = !tilt.on; tilt.blocked = false; tilt.deg = 0;
+  store(LS_TILT, tilt.on ? "1" : "0");
+  tiltSync();
+  if (tiltWaiting()) startTilt();
+}
+for (var ti = 0; ti < tiltBtns.length; ti++) tiltBtns[ti].addEventListener("click", toggleTilt);
+// ask first if needed, so the permission box never opens over a running game
+function begin(go){ if (tiltWaiting()) startTilt(go); else go(); }
 
 /* ---------------- fit ---------------- */
+// Tall screens get a taller room rather than empty bands. SCROLL_AT is measured
+// from the top, so a grown tower leaves the same time to react on every screen.
+function fitHeight(h){
+  var d = h - H;
+  if (!d) return;
+  setHeight(h);
+  wallGrad = null;
+  // keep a shift in progress lined up when the browser bars move or the phone turns
+  var was = G.shift;
+  G.shift = Math.max(0, G.shift - d);
+  G.books.forEach(function(b){ b.y += was - G.shift; });
+  if (Math.abs(d) > 150) pause();
+}
 function resize(){
-  var aw = wrap.clientWidth - 16, ah = wrap.clientHeight - 16;
+  var pad = 2 * (parseFloat(getComputedStyle(wrap).paddingLeft) || 0);
+  var aw = wrap.clientWidth - pad, ah = wrap.clientHeight - pad;
+  fitHeight(Math.round(clamp(W * ah / aw, H_MIN, H_MAX)));
   var s = Math.min(aw / W, ah / H);
   var cw = Math.max(200, Math.floor(W * s)), ch = Math.floor(H * s);
   stage.style.width = cw + "px"; stage.style.height = ch + "px";
@@ -1024,6 +1247,7 @@ function start(saved){
   resize();
   buildCase();
   loadProfiles();
+  initLang();
   if (saved && saved.player) player = cleanName(saved.player);
   if (player){ setPlayer(player); } else { renderChips(); }
   inWho.value = player;

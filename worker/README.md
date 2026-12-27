@@ -54,6 +54,10 @@ your exact site origin, and run `wrangler deploy` again.
 |--------|----------|-------------------------------|------------------------------------|
 | GET    | `/board` | —                             | `{ board: [{ name, score }, ...] }` top 10 |
 | POST   | `/score` | `{ id, name, score }`         | `{ ok: true, best }`               |
+| GET    | `/where` | —                             | `{ country }`, a two-letter code or `null` |
+
+`/where` lets the game pick its language. Cloudflare works out the country from the
+visitor's IP address, and the Worker stores nothing.
 
 Stores one key per player (`s:<id>`), keeping only their personal best. Player
 ids are random strings the game generates and keeps in the browser; no accounts,
