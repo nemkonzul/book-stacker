@@ -206,7 +206,7 @@ var LS_ID = "bookstacker.id";
    link the artifact's own database is used instead (cross-origin requests
    are blocked there).
    ------------------------------------------------------------------ */
-var BOARD_API = "";
+var BOARD_API = "https://book-stacker.nemkonzul.workers.dev";
 
 var SPINES = [
   {c:"#8e3a38", d:"#5e2321"},  // oxblood
@@ -374,11 +374,24 @@ function renderBoard(){
   if (!haveRows) return;
   elBoard.hidden = false;
   elBoardList.textContent = "";
-  if (!rows.length){
+
+  // The public board is eventually consistent: a score can take up to a minute
+  // to appear in the server's listing. Show your own just-posted score at once,
+  // so finishing a game never looks like it was ignored.
+  var list = rows.map(function(r){ return { id: r.id, alias: r.alias, best: r.best }; });
+  if (!DB && posted > 0){
+    var mine = null;
+    for (var i = 0; i < list.length; i++) if (list[i].alias === player){ mine = list[i]; break; }
+    if (mine) mine.best = Math.max(mine.best, posted);
+    else list.push({ alias: player, best: posted });
+    list.sort(function(a, b){ return b.best - a.best; });
+  }
+
+  if (!list.length){
     boardNote("No scores posted yet. Yours would be the first.");
     return;
   }
-  rows.slice(0, 5).forEach(function(r, i){
+  list.slice(0, 5).forEach(function(r, i){
     var li = document.createElement("li");
     if ((r.id && myId && r.id === myId) || (!r.id && r.alias === player)) li.className = "me";
     var rk = document.createElement("span"); rk.className = "rk"; rk.textContent = (i + 1) + ".";
@@ -428,7 +441,12 @@ function postHttp(){
     body: JSON.stringify({ id: clientId(), name: player, score: b })
   })
     .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
-    .then(function(){ posted = b; posting = false; return fetchHttpBoard(); })
+    .then(function(){
+      posted = b; posting = false;
+      haveRows = true;
+      renderBoard();                    // your row, straight away
+      return fetchHttpBoard();          // then whatever the server has
+    })
     .catch(function(){
       posting = false;
       boardNote("Could not post to the board. Your score is still saved here.");
