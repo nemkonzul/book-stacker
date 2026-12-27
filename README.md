@@ -45,6 +45,17 @@ If you fork the project, deploy your own Worker, put its URL here, and set `ALLO
 
 See [worker/README.md](worker/README.md) for deployment, the API and its limits, and how to remove a score.
 
+## How it works
+
+- **Drawing:** The room, bookcase, books and trolley are drawn in code on a 2D canvas, with no image files. The score strip and the cards are HTML laid over it. The game uses a fixed 480 × 760 coordinate space, scaled to fit the window.
+- **Game loop:** `requestAnimationFrame` calls `frame()`, which runs `step()` to update the game and `render()` to draw it. Movement is based on elapsed time, so speed doesn't depend on the screen's refresh rate.
+- **Stacking:** There is no physics engine. A book is caught if it overlaps the top of the stack by at least 26% of its own width (11 units minimum), and it keeps its offset from the trolley. The tower's lean is only visual.
+- **Difficulty:** Everything depends on the score. The base fall speed rises from 118 to 400 units per second, and the average gap between books shrinks from 1.8 to 0.6 seconds. From 26 points, two books can fall at once.
+- **Input and sound:** Keyboard, mouse and touch all steer the same trolley. Sound effects are generated with the Web Audio API.
+- **Scores:** Names and personal bests are kept in `localStorage`. Each name has its own random ID, which the leaderboard uses to store one best score per name in each browser.
+
+The game script is plain ES5 in a single strict-mode function. It also relies on newer browser features such as `fetch` and Pointer Events. The CSS sets the minimum browser versions: roughly Chrome or Edge 87, Safari 14.1 and Firefox 66 (estimated, not tested). The Worker is a modern JavaScript module and runs on Cloudflare.
+
 ## Project structure
 
 ```
