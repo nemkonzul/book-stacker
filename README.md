@@ -15,7 +15,7 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 
 - A book must land on the top of the stack, or on the trolley if the stack is empty. One that only clips the edge falls off and counts as a drop.
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
-- From 10 points, a black cat may very occasionally fall too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
+- From 5 points, a black cat sometimes falls too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
 - Books fall faster and more often as your score rises.
 
 Tilt steering is off by default. On a phone or tablet, turn it on with the button on the title, pause or end card. iPhones ask for permission first. To change the sensitivity, edit the `TILT` values in `index.html`.
@@ -56,7 +56,7 @@ See [worker/README.md](worker/README.md) for deployment, the API and its limits,
 
 - **Drawing:** The room, bookcase, books and trolley are drawn in code on a 2D canvas, with no image files. The score strip and the cards are HTML laid over it. The playfield is 480 units wide and 760 tall, scaled to fit the window. On tall phone screens it grows to as much as 1,100 units tall to fill the view.
 - **Game loop:** `requestAnimationFrame` calls `frame()`, which runs `step()` to update the game and `render()` to draw it. Movement is based on elapsed time, so speed doesn't depend on the screen's refresh rate.
-- **Stacking:** There is no physics engine. A book is caught if it overlaps the top of the stack by at least 26% of its own width (11 units minimum), and it keeps its offset from the trolley. The tower's lean is only visual.
+- **Stacking:** There is no physics engine. A book is caught if it overlaps the top of the stack by at least 26% of its own width (11 units minimum), and it keeps its offset from the trolley, up to 45 units either way. The tower's sway is only visual.
 - **Difficulty:** Everything depends on the score. The base fall speed rises from 118 to 400 units per second, and the average gap between books shrinks from 1.8 to 0.6 seconds. From 26 points, two books can fall at once. Books are timed to reach the stack at least a quarter of a second apart, with more time between distant books at lower scores.
 - **Input and sound:** Keyboard, mouse, touch and tilt all steer the same trolley. Sound effects are generated with the Web Audio API.
 - **Scores:** Names and personal bests are kept in `localStorage`. Each name has its own random ID, which the leaderboard uses to store one best score per name in each browser.

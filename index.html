@@ -803,7 +803,7 @@ function spawn(){
 }
 // A black cat, now and then. Catch it and it knocks the top books off the stack;
 // let it pass and nothing happens. It climbs out of a gap on the shelf.
-var CAT = { FROM: 10, REST: 15, CHANCE: 0.03, KNOCKS: 3, w: 48, h: 32 };
+var CAT = { FROM: 5, REST: 8, CHANCE: 0.10, KNOCKS: 3, w: 48, h: 32 };
 function catDue(){ return G.score >= CAT.FROM && G.sinceCat >= CAT.REST && Math.random() < CAT.CHANCE; }
 function spawnCat(){
   var fits = slots.filter(function(s){ return s.cx >= 60 && s.cx <= W - 60; });
@@ -836,13 +836,17 @@ function puff(x, y, n, col){
                    r: rnd(2, 6), life: 1, col: col || "#6b6250" });
   }
 }
+var MAX_OFF = 45;              // furthest a stacked book may sit from the trolley's centre
 function caught(b){
   var surf = surface();
   var dx = b.cx - cart.cx;
   var lo = (surf.cx - cart.cx) - surf.w * 0.4;
   var hi = (surf.cx - cart.cx) + surf.w * 0.4;
   dx = clamp(dx, lo, hi);
-  G.stack.push({ dx: dx, w: b.w, h: b.h, s: b.s, heavy: b.heavy, bands: b.bands, pop: 1 });
+  // the tower may not wander far from the trolley, or its top would leave the screen
+  var slide = dx - clamp(dx, -MAX_OFF, MAX_OFF);
+  dx -= slide;
+  G.stack.push({ dx: dx, slide: slide, w: b.w, h: b.h, s: b.s, heavy: b.heavy, bands: b.bands, pop: 1 });
   b.dead = true;
   G.caught++;
   G.score += b.heavy ? 3 : 1;
@@ -1021,11 +1025,12 @@ function drawCart(){
 
 function drawStack(){
   var y = CART_TOP;
-  var lean = clamp(-cart.vx * 0.010, -3.2, 3.2);
+  // sway while moving: at most 13 at the top, however tall the tower is
+  var n = G.stack.length, lean = clamp(-cart.vx * 0.010, -3.2, 3.2) * Math.min(n * 0.5, 4);
   for (var i = 0; i < G.stack.length; i++){
     var b = G.stack[i];
     y -= b.h;
-    var x = cart.cx + b.dx - b.w/2 + lean * (i + 1) * 0.5;
+    var x = cart.cx + b.dx - b.w/2 + lean * (i + 1)/n + (b.slide || 0) * b.pop;
     book(x, y, b.w, b.h, b.s, b.bands, b.pop);
   }
   // brass marker on the top volume
@@ -1034,7 +1039,7 @@ function drawStack(){
     ctx.save();
     ctx.globalAlpha = G.glow * 0.55;
     ctx.strokeStyle = "#d7a742"; ctx.lineWidth = 2;
-    rr(cart.cx + t.dx - t.w/2 - 3, y - 3, t.w + 6, t.h + 6, 5); ctx.stroke();
+    rr(cart.cx + t.dx + lean + (t.slide || 0) * t.pop - t.w/2 - 3, y - 3, t.w + 6, t.h + 6, 5); ctx.stroke();
     ctx.restore();
   }
 }
