@@ -261,7 +261,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", pinkLife: "Purr! +1 life", pinkFull: "Purr!",
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
     noScores: "No scores posted yet. Yours would be the first.",
@@ -294,7 +294,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", pinkLife: "Dorr! +1 élet", pinkFull: "Dorr!",
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
     noScores: "Még nincs eredmény. A tiéd lehet az első.",
@@ -346,7 +346,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -404,6 +404,9 @@ function sfxMiss(){ tone(120, 0.26, "square", 0.1, 48); }
 function sfxMeow(){
   tone(520, 0.17, "triangle", 0.15, 900);
   setTimeout(function(){ tone(880, 0.32, "triangle", 0.13, 430); }, 140);
+}
+function sfxPurr(){
+  [520, 660, 880].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.16, "sine", 0.1); }, i*90); });
 }
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
 elMute.addEventListener("click", function(){
@@ -695,8 +698,8 @@ function reset(){
   G.score = 0; G.lives = 3; G.caught = 0; G.milestone = 0;
   G.books.length = 0; G.stack.length = 0; G.puffs.length = 0;
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
-  G.spawnIn = 0.55; G.sinceCat = 0;
-  buildCase();
+  G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
+  buildCase(); resetRoam();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
 }
@@ -799,30 +802,93 @@ function spawn(){
     rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
     bands: slot.bands
   });
+  roamChase(G.books[G.books.length - 1]);
   return true;
 }
-// A black cat, now and then. Catch it and it knocks the top books off the stack;
-// let it pass and nothing happens. It climbs out of a gap on the shelf.
-var CAT = { FROM: 5, REST: 8, CHANCE: 0.10, KNOCKS: 3, w: 48, h: 32 };
+// The black cat lives on the bookcase. It strolls along the shelves, runs over to
+// swat books that are about to fall, and now and then falls off itself. Catch it
+// and it knocks the top books off the stack; let it pass and nothing happens.
+var CAT = { FROM: 5, REST: 8, CHANCE: 0.10, KNOCKS: 3, AWAY: 5, w: 48, h: 32 };
+// The pink cat falls each time the score first reaches another PINK_EVERY points.
+// Catch it to win back a lost life.
+var PINK_EVERY = 50;
+var ROAM_MIN = CASE.x + 30, ROAM_MAX = W - CASE.x - 30;
+var roam = {};
+function resetRoam(){
+  roam = { x: rnd(80, W - 80), row: 1, y: CASE.rows[1], dir: 1, goal: null, rest: 1, away: 0, prey: null, moving: false };
+}
+function roamRun(){ return Math.min(330, 190 + G.score * 1.5); }
+// Goes after a book that has just started to work loose, if it can get there in time.
+// The book falls when it was going to anyway, so this never changes the difficulty.
+function roamChase(b){
+  if (roam.away || roam.prey || G.catWaits) return;
+  var hold = (b.shelfY - G.shift - b.y - b.h/2)/b.vy;
+  var side = b.cx > roam.x ? -1 : 1, x = b.cx + side*28;
+  if (x < ROAM_MIN || x > ROAM_MAX){ side = -side; x = b.cx + side*28; }
+  var row = b.shelfY < CASE.rows[0] ? 0 : 1;
+  var need = Math.abs(x - roam.x)/roamRun() + (row !== roam.row ? 0.3 : 0);
+  if (need > hold - 0.1) return;
+  roam.prey = b; roam.goal = x; roam.row = row; roam.side = side;
+}
+function roamStep(dt){
+  if (roam.away){                          // it fell off; back in from one end after a while
+    roam.away = Math.max(0, roam.away - dt);
+    if (!roam.away){
+      var left = Math.random() < 0.5;
+      resetRoam();
+      roam.x = left ? ROAM_MIN : ROAM_MAX; roam.dir = left ? 1 : -1; roam.rest = 0.3;
+    }
+    return;
+  }
+  var p = roam.prey;
+  if (p && (p.dead || p.tumble || p.y + p.h/2 + G.shift >= p.shelfY + 6)){
+    roam.prey = p = null; roam.goal = null; roam.rest = 0.35;
+  }
+  var floorY = CASE.rows[roam.row], dy = floorY - roam.y;
+  roam.y += clamp(dy, -190*dt, 190*dt);    // hop between shelves
+  roam.moving = false;
+  if (roam.goal === null){
+    roam.rest -= dt;
+    // when it is due to fall it stays put, unless it is too close to the edge
+    if (roam.rest <= 0 && (!G.catWaits || roam.x < 60 || roam.x > W - 60)){
+      roam.goal = rnd(61, W - 61);
+      if (Math.random() < 0.3) roam.row = 1 - roam.row;
+    }
+    return;
+  }
+  var d = roam.goal - roam.x, v = (p ? roamRun() : 48)*dt;
+  if (Math.abs(d) > v){ roam.x += d > 0 ? v : -v; roam.dir = d > 0 ? 1 : -1; roam.moving = true; }
+  else {
+    roam.x = roam.goal;
+    if (p) roam.dir = -roam.side;          // face the book and swat it
+    else { roam.goal = null; roam.rest = rnd(0.4, 1.8); }
+  }
+}
 function catDue(){ return G.score >= CAT.FROM && G.sinceCat >= CAT.REST && Math.random() < CAT.CHANCE; }
-function spawnCat(){
+function spawnCat(pink){
+  // the black cat falls from where it stands, the pink one climbs out of a gap
+  if (!pink && (roam.away || roam.prey || roam.x < 60 || roam.x > W - 60 || roam.y !== CASE.rows[roam.row])) return false;
   var fits = slots.filter(function(s){ return s.cx >= 60 && s.cx <= W - 60; });
   var gaps = fits.filter(function(s){ return s.empty; });
-  var sp = Math.min(400, 118 + G.score * 2.5) * 0.85;
+  var base = Math.min(400, 118 + G.score * 2.5);
   for (var i = 0; i < 12; i++){
-    var slot = pick(gaps.length && i < 8 ? gaps : fits);
+    var slot = pink ? pick(gaps.length && i < 8 ? gaps : fits) : null;
+    var cx = pink ? slot.cx : roam.x, sp = base * rnd(0.75, 0.95);
     var y = -G.shift - CAT.h - rnd(10, 70);
-    if (!hasRoom(slot.cx, arrival(y, CAT.h, sp))) continue;
-    slot.empty = 5;
-    G.books.push({ cat: true, cx: slot.cx, y: y, w: CAT.w, h: CAT.h, vy: sp, vx: 0,
-                   shelfY: slot.floorY - 16, dir: slot.cx < W/2 ? 1 : -1, tumble: false, dead: false });
-    G.sinceCat = 0;
+    if (!hasRoom(cx, arrival(y, CAT.h, sp))) continue;
+    G.books.push({ cat: true, pink: pink, cx: cx, y: y, w: CAT.w, h: CAT.h, vy: sp, vx: 0,
+                   shelfY: (pink ? slot.floorY : roam.y) - 15,
+                   dir: pink ? (cx < W/2 ? 1 : -1) : roam.dir, tumble: false, dead: false });
+    if (pink) slot.empty = 5;
+    else { G.sinceCat = 0; roam.away = CAT.AWAY; }
     return true;
   }
   return false;
 }
 function spawnWave(){
-  if (catDue() && spawnCat()){ G.spawnIn = 0.6; return; }
+  if (G.pinks && spawnCat(true)){ G.pinks--; G.spawnIn = 0.6; return; }
+  if (!G.catWaits) G.catWaits = catDue();       // once due, it waits for a safe moment
+  if (G.catWaits && spawnCat(false)){ G.catWaits = false; G.spawnIn = 0.6; return; }
   if (!spawn()){ G.spawnIn = 0.1; return; }     // too crowded, try again shortly
   if (G.score >= 26 && Math.random() < 0.15) spawn();
   G.spawnIn = Math.max(0.60, 1.80 - G.score * 0.021) * rnd(0.88, 1.12);
@@ -854,6 +920,7 @@ function caught(b){
   if (!reduce) G.shake = Math.min(0.5, (b.heavy ? 7 : 3.2));
   puff(b.cx, surf.y, b.heavy ? 7 : 3, "#8a7f66");
   if (b.heavy) sfxHeavy(); else sfxCatch(G.stack.length);
+  while (G.score >= G.pinkAt){ G.pinks++; G.pinkAt += PINK_EVERY; }
   var m = Math.floor(G.score / 10);
   if (m > G.milestone && m < t("dewey").length){
     G.milestone = m;
@@ -862,7 +929,17 @@ function caught(b){
   }
   hudSync();
 }
+function caughtPink(b){
+  var won = G.lives < 3;
+  if (won) G.lives++;
+  G.toast = { text: t(won ? "pinkLife" : "pinkFull"), t: 2 };
+  puff(b.cx, b.y + b.h, 8, "#f3a6bf");
+  sfxPurr();
+  catRuns(b, -330);
+  hudSync();
+}
 function caughtCat(b){
+  if (b.pink){ caughtPink(b); return; }
   var y = CART_TOP - stackH(), lost = 0;
   for (var i = 0; i < CAT.KNOCKS && G.stack.length; i++){
     var k = G.stack.pop(), side = i % 2 ? -b.dir : b.dir;
@@ -916,6 +993,7 @@ function step(dt){
 
   // falling books
   refillCase(dt);
+  roamStep(dt);
   G.spawnIn -= dt;
   if (G.spawnIn <= 0) spawnWave();
 
@@ -1062,6 +1140,7 @@ function drawRoom(){
   g.addColorStop(1, "rgba(255,219,150,0)");
   ctx.fillStyle = g; ctx.fillRect(0, CASE.bottom, W, 320);
   drawCase();
+  drawRoam();
 }
 
 // a book standing upright, seen spine-out
@@ -1092,47 +1171,82 @@ function drawCase(){
   ctx.fillStyle = "#6d503a"; ctx.fillRect(x - 4, CASE.top, w + 8, 8);
   ctx.fillStyle = "rgba(255,214,130,.25)"; ctx.fillRect(x - 4, CASE.top, w + 8, 1.2);
 }
-// black cat: eyes in a gap on the shelf, then falling legs-out, then running off
-function drawCat(b){
-  var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, peek = !b.tumble && cy < shelf;
-  ctx.save();
-  if (peek){
-    ctx.globalAlpha = clamp(1.3 - (shelf - cy)/90, 0, 1);
-    ctx.translate(b.cx, shelf);
-    catHead(0, 4, 0.8);
-    ctx.restore();
-    return;
-  }
-  var run = b.tumble && b.vy === 0, k = b.tumble ? 1 : clamp(0.6 + (cy - shelf)/100, 0, 1);
-  var sw = reduce ? 0 : Math.sin(b.tumble ? b.cx * 0.16 : cy * 0.09);
-  ctx.translate(b.cx, cy);
-  ctx.scale(k * b.dir, k);
-  ctx.strokeStyle = ctx.fillStyle = "#12141a";
+// ---- cats
+var BLACK = { fur: "#12141a", eye: "#e6d75a", pupil: "#12141a" };
+var PINK = { fur: "#f3a6bf", eye: "#ffffff", pupil: "#7a2f4b" };
+// pose: "walk", "sit", "swat" or "fall"; sw swings from -1 to 1
+function catBody(c, pose, sw){
+  ctx.strokeStyle = ctx.fillStyle = c.fur;
   ctx.lineCap = "round";
   // tail
   ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(-15, -2); ctx.quadraticCurveTo(-27, -4, -23 + sw*3, -19); ctx.stroke();
-  // legs
+  // legs: [hip, foot offset, foot height]
   ctx.lineWidth = 4.5;
-  var a = run ? sw*8 : 4 + sw*2;
-  [[-13, -a], [-8, run ? a : -a + 3], [8, run ? -a : a - 3], [13, a]].forEach(function(l){
-    ctx.beginPath(); ctx.moveTo(l[0], 2); ctx.lineTo(l[0] + l[1], 14); ctx.stroke();
+  var a = pose === "walk" ? sw*7 : pose === "fall" ? 4 + sw*2 : 0, f = pose === "fall";
+  [[-13, -a, 14], [-8, f ? 3 - a : a, 14], [8, f ? a - 3 : -a, 14],
+   pose === "swat" ? [13, 13, -3 + sw*6] : [13, a, 14]].forEach(function(l){
+    ctx.beginPath(); ctx.moveTo(l[0], 2); ctx.lineTo(l[0] + l[1], l[2]); ctx.stroke();
   });
   // body
   ctx.beginPath(); ctx.ellipse(0, 0, 18, 8.5, 0, 0, 6.2832); ctx.fill();
-  catHead(17, -7, 1);
-  ctx.restore();
+  catHead(c, 17, -7, 1);
 }
-function catHead(x, y, k){
+function catHead(c, x, y, k){
   ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
-  ctx.fillStyle = "#12141a";
+  ctx.fillStyle = c.fur;
   ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 6.2832); ctx.fill();
   ctx.beginPath();
   ctx.moveTo(-8, -3); ctx.lineTo(-7, -14); ctx.lineTo(-1, -7);
   ctx.moveTo(8, -3); ctx.lineTo(7, -14); ctx.lineTo(1, -7); ctx.fill();
-  ctx.fillStyle = "#e6d75a";
+  ctx.fillStyle = c.eye;
   ctx.beginPath(); ctx.ellipse(-3.4, -1, 2.3, 2.8, 0, 0, 6.2832); ctx.ellipse(3.4, -1, 2.3, 2.8, 0, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = "#12141a"; ctx.fillRect(-3.9, -3.2, 1, 4.4); ctx.fillRect(2.9, -3.2, 1, 4.4);
+  ctx.fillStyle = c.pupil; ctx.fillRect(-3.9, -3.2, 1, 4.4); ctx.fillRect(2.9, -3.2, 1, 4.4);
+  ctx.restore();
+}
+function heart(x, y, k){
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.fillStyle = "#e4486f";
+  ctx.beginPath(); ctx.moveTo(0, 6);
+  ctx.bezierCurveTo(-10, -1, -6, -8, 0, -3); ctx.bezierCurveTo(6, -8, 10, -1, 0, 6); ctx.fill();
+  ctx.restore();
+}
+// the black cat at home on the bookcase
+function drawRoam(){
+  if (roam.away) return;
+  var swat = roam.prey && !roam.moving, sw = reduce ? 0 :
+    Math.sin(roam.moving ? roam.x*0.22 : swat ? roam.prey.y*0.35 : 0);
+  ctx.save();
+  ctx.translate(roam.x, roam.y - 15);
+  ctx.scale(0.9 * roam.dir, 0.9);
+  catBody(BLACK, roam.moving ? "walk" : swat ? "swat" : "sit", sw);
+  ctx.restore();
+}
+// a cat that is falling, or running off afterwards
+function drawCat(b){
+  var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, c = b.pink ? PINK : BLACK;
+  var held = !b.tumble && cy < shelf, near = clamp(1 - (shelf - cy)/90, 0, 1);
+  ctx.save();
+  if (held && b.pink){                     // just a face in a gap
+    ctx.globalAlpha = clamp(near + 0.3, 0, 1);
+    ctx.translate(b.cx, shelf);
+    catHead(c, 0, 4, 0.8);
+    ctx.restore();
+    return;
+  }
+  if (held){                               // losing its footing
+    ctx.translate(b.cx, shelf);
+    ctx.scale(0.9 * b.dir, 0.9);
+    if (!reduce) ctx.rotate(Math.sin(cy * 0.3) * 0.16 * near);
+    catBody(c, "sit", 0);
+    ctx.restore();
+    return;
+  }
+  var run = b.tumble && b.vy === 0, k = b.tumble ? 1 : clamp((b.pink ? 0.6 : 0.9) + (cy - shelf)/100, 0, 1);
+  ctx.translate(b.cx, cy);
+  if (b.pink) heart(0, -31, 1.1);
+  ctx.scale(k * b.dir, k);
+  catBody(c, run ? "walk" : "fall", reduce ? 0 : Math.sin(b.tumble ? b.cx*0.16 : cy*0.09));
   ctx.restore();
 }
 // a book on its way down: upright on the shelf, then tipping flat as it falls
@@ -1375,7 +1489,7 @@ addEventListener("resize", function(){ resize(); tiltSync(); });
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
   resize();
-  buildCase();
+  buildCase(); resetRoam();
   loadProfiles();
   initLang();
   if (saved && saved.player) player = cleanName(saved.player);
@@ -1388,6 +1502,7 @@ function start(saved){
     G.score = saved.score | 0;
     G.lives = clamp(saved.lives | 0, 1, 3);
     G.milestone = Math.floor(G.score / 10);
+    G.pinkAt = (Math.floor(G.score / PINK_EVERY) + 1) * PINK_EVERY;
     G.stack = saved.stack.map(function(r){
       return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, pop: 0 };
     });
