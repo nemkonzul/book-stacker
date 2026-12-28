@@ -2,7 +2,7 @@
  * Leaderboard for "Night shift at the library".
  * Cloudflare Worker + KV. Three endpoints:
  *   GET  /board   -> { board: [ { name, score }, ... ] }   top 10, highest first
- *   POST /score   -> { ok: true, best }                    body: { id, name, score }
+ *   POST /score   -> { ok: true, best }                    body: { id, name, score, season }
  *   GET  /where   -> { country: "HU" }                     visitor's country, or null
  *
  * Needs one KV namespace bound as SCORES.
@@ -13,6 +13,10 @@
 const TOP = 10;
 const MAX_SCORE = 5000;      // refuse impossible scores outright
 const MAX_NAME = 14;
+// The board shows this season only. Raise it here and in index.html for a fresh
+// board; earlier scores stay in storage under their own keys ("s:", "s2:", ...).
+const SEASON = 2;
+const PREFIX = "s" + SEASON + ":";
 const RATE_PER_MIN = 30;     // posts per IP per minute
 
 export default {
@@ -28,7 +32,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
     if (url.pathname === "/board" && request.method === "GET") {
-      const list = await env.SCORES.list({ prefix: "s:", limit: 1000 });
+      const list = await env.SCORES.list({ prefix: PREFIX, limit: 1000 });
       const board = list.keys
         .map((k) => ({
           name: (k.metadata && k.metadata.n) || "Anonymous",
@@ -71,13 +75,15 @@ export default {
       if (!Number.isFinite(score) || score < 1 || score > MAX_SCORE)
         return json({ error: "Bad score." }, cors, 400);
 
-      const cur = await env.SCORES.getWithMetadata("s:" + id);
+      // pages from an earlier season may still be open: file their scores with the old ones
+      const key = (body.season === SEASON ? PREFIX : "s:") + id;
+      const cur = await env.SCORES.getWithMetadata(key);
       const prev = Math.floor((cur && cur.metadata && cur.metadata.s) || 0);
 
       // only ever write a personal best, and only when it changed
-      if (score > prev) await env.SCORES.put("s:" + id, "1", { metadata: { n: name, s: score } });
+      if (score > prev) await env.SCORES.put(key, "1", { metadata: { n: name, s: score } });
       else if (name !== (cur && cur.metadata && cur.metadata.n) && prev > 0)
-        await env.SCORES.put("s:" + id, "1", { metadata: { n: name, s: prev } });
+        await env.SCORES.put(key, "1", { metadata: { n: name, s: prev } });
 
       return json({ ok: true, best: Math.max(prev, score) }, cors);
     }

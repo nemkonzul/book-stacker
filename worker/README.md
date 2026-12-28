@@ -53,13 +53,13 @@ your exact site origin, and run `wrangler deploy` again.
 | Method | Path     | Body                          | Returns                            |
 |--------|----------|-------------------------------|------------------------------------|
 | GET    | `/board` | —                             | `{ board: [{ name, score }, ...] }` top 10 |
-| POST   | `/score` | `{ id, name, score }`         | `{ ok: true, best }`               |
+| POST   | `/score` | `{ id, name, score, season }` | `{ ok: true, best }`               |
 | GET    | `/where` | —                             | `{ country }`, a two-letter code or `null` |
 
 `/where` lets the game pick its language. Cloudflare works out the country from the
 visitor's IP address, and the Worker stores nothing.
 
-Stores one key per player (`s:<id>`), keeping only their personal best. Player
+Stores one key per player (`s2:<id>` in season 2), keeping only their personal best. Player
 ids are random strings the game generates and keeps in the browser; no accounts,
 no personal data.
 
@@ -74,9 +74,16 @@ score they did not earn. There is no way around that without accounts and
 server-side verification. For a game among friends it is not worth the
 complexity — but don't treat the board as tamper-proof.
 
+## Starting a fresh board
+
+Raise `SEASON` by one in both `worker.js` and `index.html`. Run `wrangler deploy`
+first, then push the game. The board starts empty and every player's best score
+starts from zero, while their names are kept. Earlier scores stay in storage under
+their old keys and no longer show.
+
 ## Removing someone
 
 ```bash
-wrangler kv key list --binding SCORES          # find the s:<id> key
-wrangler kv key delete --binding SCORES "s:<id>"
+wrangler kv key list --binding SCORES --remote          # find the s2:<id> key
+wrangler kv key delete --binding SCORES --remote "s2:<id>"
 ```

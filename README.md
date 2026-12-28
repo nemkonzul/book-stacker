@@ -17,7 +17,8 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
 - A black cat roams the bookcase and swats books off the shelves. From 5 points it sometimes falls off too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
 - A pink cat falls each time you first reach another 50 points (50, 100, 150 and so on). Catch it to win back a life you have lost.
-- From 15 points, a white spider sometimes dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top five books and their points, but no life.
+- There are three levels. You reach level 2 at 40 points and level 3 at 80, and finish level 3 at 120. After that you can keep playing for a high score. You never drop back a level.
+- From level 2, a white spider sometimes dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top five books and their points, but no life.
 - Books fall faster and more often as your score rises.
 
 Tilt steering is off by default. On a phone or tablet, turn it on with the button on the title, pause or end card. iPhones ask for permission first. To change the sensitivity, edit the `TILT` values in `index.html`.

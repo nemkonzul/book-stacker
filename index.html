@@ -187,6 +187,7 @@ kbd{
           <div class="tally">
             <div><span data-t="shelved">Shelved</span><b id="overScore">0</b></div>
             <div><span data-t="yourBest">Your best</span><b id="overBest">0</b></div>
+            <div><span data-t="levelWord">Level</span><b id="overLevel">1</b></div>
           </div>
           <button class="chip tilt" type="button" aria-pressed="false" hidden></button>
           <div id="mountOver"></div>
@@ -225,7 +226,10 @@ function setHeight(h){ H = h; FLOOR = H - 56; CART_TOP = FLOOR - CART_H; }
 setHeight(H_MIN);              // resize() makes it taller on tall screens
 var SCROLL_AT = 420;           // keep the top of the stack at this screen height
 var LS_BEST = "bookstacker.best", LS_MUTE = "bookstacker.mute";
-var LS_PROF = "bookstacker.profiles", LS_WHO = "bookstacker.player";
+var LS_PROF_OLD = "bookstacker.profiles", LS_WHO = "bookstacker.player";
+// Raise SEASON here and in worker/worker.js to start everyone on a fresh board.
+var SEASON = 2;
+var LS_PROF = LS_PROF_OLD + ".s" + SEASON;
 var LS_ID = "bookstacker.id";        // single id from before each name had its own
 var LS_TILT = "bookstacker.tilt";
 var LS_LANG = "bookstacker.lang";    // language the player picked, if any
@@ -262,6 +266,8 @@ var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", pinkLife: "Purr! +1 life", pinkFull: "Purr!", spider: "Spider!",
+    levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
+    levelNote: ["Reach 40 points for level 2", "Watch out for the white spider", "Reach 120 points to finish", "Now go for the record"],
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
     noScores: "No scores posted yet. Yours would be the first.",
@@ -295,6 +301,8 @@ var TEXT = {
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", spider: "Pók!",
+    levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
+    levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a fehér pókkal!", "120 pontnál teljesíted", "Most jöhet a rekord!"],
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
     noScores: "Még nincs eredmény. A tiéd lehet az első.",
@@ -346,7 +354,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, spider: null, spiderIn: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, levelsDone: false, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -464,13 +472,20 @@ elLang.addEventListener("click", function(){
 /* ---------------- players (per device, by name) ---------------- */
 var profiles = {}, player = "", ids = {};
 
+function readProfiles(key){
+  var p = null;
+  try{ p = JSON.parse(load(key) || "{}"); }catch(e){}
+  return p && typeof p === "object" ? p : {};
+}
 function loadProfiles(){
-  try{ profiles = JSON.parse(load(LS_PROF) || "{}") || {}; }catch(e){ profiles = {}; }
-  if (typeof profiles !== "object" || !profiles) profiles = {};
+  profiles = readProfiles(LS_PROF);
   player = (load(LS_WHO) || "").slice(0, 14);
-  // carry over the single device-wide best from before names existed
-  var legacy = parseInt(load(LS_BEST) || "0", 10);
-  if (legacy > 0 && !Object.keys(profiles).length) profiles["You"] = legacy;
+  // first visit this season: keep the names, start every best score from zero
+  if (!load(LS_PROF)){
+    for (var i = 1; i < SEASON; i++)
+      Object.keys(readProfiles(LS_PROF_OLD + (i > 1 ? ".s" + i : ""))).forEach(function(n){ profiles[n] = 0; });
+    store(LS_PROF, JSON.stringify(profiles));
+  }
   loadIds();
 }
 function validId(id){ return typeof id === "string" && /^[a-z0-9]{8,32}$/.test(id); }
@@ -608,7 +623,7 @@ function postHttp(){
   fetch(apiUrl("/score"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: clientId(who), name: who, score: b })
+    body: JSON.stringify({ id: clientId(who), name: who, score: b, season: SEASON })
   })
     .then(function(r){ if (!r.ok) throw new Error("http " + r.status); return r.json(); })
     .then(function(){
@@ -683,6 +698,25 @@ function surface(){
   return { cx: cart.cx + t.dx, y: CART_TOP - stackH(), w: t.w };
 }
 
+/* ---------------- levels ---------------- */
+// Points that finish levels 1, 2 and 3. After the last one play simply goes on.
+// A level, once reached, is kept even if a cat or spider takes points away.
+var LEVELS = [40, 80, 120];
+function setLevel(n){ G.level = n; wallGrad = null; }
+function showLevel(){
+  G.banner = { text: G.levelsDone ? t("levelsDone") : t("level").replace("{n}", G.level),
+               note: t("levelNote")[G.levelsDone ? 3 : G.level - 1], t: 2.6 };
+}
+function levelCheck(){
+  if (G.levelsDone || G.score < LEVELS[G.level - 1]) return;
+  if (G.level === LEVELS.length) G.levelsDone = true;
+  else setLevel(G.level + 1);
+  showLevel();
+  G.toast = null;
+  G.spawnIn += 1.2;                        // a short breather
+  [523, 659, 784, 1047].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.18, "triangle", 0.1); }, i*110); });
+}
+
 /* ---------------- game flow ---------------- */
 function show(card){
   [cardTitle, cardOver, cardPause].forEach(function(c){ c.classList.toggle("on", c === card); });
@@ -701,6 +735,7 @@ function reset(){
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
   G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
   G.spider = null; G.spiderIn = rnd(4, 10);
+  setLevel(1); G.levelsDone = false; showLevel();
   buildCase(); resetRoam();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
@@ -721,6 +756,7 @@ function over(){
   mountBoard("mountOver");
   document.getElementById("overScore").textContent = G.score;
   document.getElementById("overBest").textContent = G.best;
+  document.getElementById("overLevel").textContent = G.level;
   overText();
   hudSync();
   show(cardOver);
@@ -891,7 +927,7 @@ function spawnCat(pink){
 // A white spider on a thread. It dangles under the bookcase as a warning, plunges
 // to the top of the stack and springs back. Touching it costs KNOCKS books.
 // The timings are seconds since it appeared.
-var SPIDER = { FROM: 15, EVERY: [16, 28], KNOCKS: 5, PLUNGE: 0.95, DOWN: 1.25, BACK: 1.4, GONE: 1.65, r: 11 };
+var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: 5, PLUNGE: 0.95, DOWN: 1.25, BACK: 1.4, GONE: 1.65, r: 11 };
 // Would a book landing at cx in "at" seconds force the player under the spider?
 function spiderClash(cx, at, t){
   return Math.abs(cx - (G.spider ? G.spider.x : 0)) < 120 && at > SPIDER.PLUNGE - 0.35 - t && at < SPIDER.GONE + 0.35 - t;
@@ -904,7 +940,7 @@ function spiderTry(){
 function spiderStep(dt){
   var p = G.spider;
   if (!p){
-    if (G.score < SPIDER.FROM) return;
+    if (G.level < SPIDER.LEVEL) return;
     G.spiderIn -= dt;
     if (G.spiderIn <= 0){ G.spiderIn = 0.1; spiderTry(); }   // keep trying until the way is clear
     return;
@@ -985,6 +1021,7 @@ function caught(b){
     G.toast = { text: t("dewey")[m], t: 2.4 };
     sfxLevel();
   }
+  levelCheck();
   hudSync();
 }
 function caughtPink(b){
@@ -1104,6 +1141,7 @@ function step(dt){
   G.shake *= Math.pow(0.0006, dt);
   G.flash = Math.max(0, G.flash - dt * 2.2);
   G.glow = Math.max(0, G.glow - dt * 3);
+  if (G.banner){ G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
   if (G.toast){ G.toast.t -= dt; if (G.toast.t <= 0) G.toast = null; }
 
   for (var p = G.puffs.length - 1; p >= 0; p--){
@@ -1186,12 +1224,13 @@ function drawStack(){
 }
 
 var wallGrad = null;
+var WALLS = [["#5c7089", "#4c5e74", "#364456"],    // level 1: blue
+             ["#557a72", "#456860", "#304a46"],    // level 2: green
+             ["#7a6488", "#645173", "#463954"]];   // level 3: plum
 function wall(){
   if (!wallGrad){
     wallGrad = ctx.createLinearGradient(0, 0, 0, H);
-    wallGrad.addColorStop(0,    "#5c7089");
-    wallGrad.addColorStop(0.45, "#4c5e74");
-    wallGrad.addColorStop(1,    "#364456");
+    WALLS[G.level - 1].forEach(function(c, i){ wallGrad.addColorStop([0, 0.45, 1][i], c); });
   }
   return wallGrad;
 }
@@ -1204,6 +1243,7 @@ function drawRoom(){
   ctx.fillStyle = g; ctx.fillRect(0, CASE.bottom, W, 320);
   drawCase();
   drawRoam();
+  drawPlate();
 }
 
 // a book standing upright, seen spine-out
@@ -1370,6 +1410,30 @@ function drawFloor(){
   ctx.beginPath(); ctx.ellipse(cart.cx, FLOOR + 10, cart.w/2 + 6, 5, 0, 0, 6.2832); ctx.fill();
 }
 
+// brass plate on the bottom board of the bookcase
+function drawPlate(){
+  var s = t("level").replace("{n}", G.level).toUpperCase();
+  ctx.save();
+  ctx.font = '600 9px "IBM Plex Mono", monospace';
+  ctx.textAlign = "center";
+  var w = ctx.measureText(s).width + 16;
+  rr(W/2 - w/2, 153, w, 14, 2); ctx.fillStyle = "#d7a742"; ctx.fill();
+  ctx.fillStyle = "#231b12"; ctx.fillText(s, W/2, 163.2);
+  ctx.restore();
+}
+function drawBanner(){
+  if (!G.banner || G.phase !== "play") return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, G.banner.t/0.5, (2.6 - G.banner.t)/0.25 + 0.05);
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 8;
+  ctx.fillStyle = "#e9dfc8";
+  ctx.font = '600 44px "Bodoni Moda", Didot, "Times New Roman", serif';
+  ctx.fillText(G.banner.text, W/2, 268);
+  ctx.font = '500 13px "IBM Plex Mono", monospace';
+  ctx.fillText(G.banner.note, W/2, 294);
+  ctx.restore();
+}
 function drawToast(){
   if (!G.toast) return;
   var a = Math.min(1, G.toast.t / 0.45);
@@ -1417,6 +1481,7 @@ function render(){
   ctx.restore();
 
   drawSpider();
+  drawBanner();
   drawToast();
   ctx.restore();
 
@@ -1589,6 +1654,8 @@ function start(saved){
     G.score = saved.score | 0;
     G.lives = clamp(saved.lives | 0, 1, 3);
     G.milestone = Math.floor(G.score / 10);
+    while (G.level < LEVELS.length && G.score >= LEVELS[G.level - 1]) setLevel(G.level + 1);
+    G.levelsDone = G.score >= LEVELS[LEVELS.length - 1];
     G.pinkAt = (Math.floor(G.score / PINK_EVERY) + 1) * PINK_EVERY;
     G.stack = saved.stack.map(function(r){
       return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, pop: 0 };
