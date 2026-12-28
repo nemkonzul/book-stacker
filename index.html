@@ -261,7 +261,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", pinkLife: "Purr! +1 life", pinkFull: "Purr!",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", pinkLife: "Purr! +1 life", pinkFull: "Purr!", spider: "Spider!",
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
     noScores: "No scores posted yet. Yours would be the first.",
@@ -294,7 +294,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", pinkLife: "Dorr! +1 élet", pinkFull: "Dorr!",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", spider: "Pók!",
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
     noScores: "Még nincs eredmény. A tiéd lehet az első.",
@@ -346,7 +346,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, spider: null, spiderIn: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -408,6 +408,7 @@ function sfxMeow(){
 function sfxPurr(){
   [520, 660, 880].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.16, "sine", 0.1); }, i*90); });
 }
+function sfxZip(up){ tone(up ? 320 : 1100, 0.2, "sine", 0.07, up ? 1100 : 320); }
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
 elMute.addEventListener("click", function(){
   muted = !muted; store(LS_MUTE, muted ? "1" : "0");
@@ -699,6 +700,7 @@ function reset(){
   G.books.length = 0; G.stack.length = 0; G.puffs.length = 0;
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
   G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
+  G.spider = null; G.spiderIn = rnd(4, 10);
   buildCase(); resetRoam();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
@@ -770,6 +772,7 @@ function arrival(y, h, vy){ return (surface().y - y - h)/vy; }
 // Keeps books from reaching the stack together: always a quarter second apart,
 // plus time to cross to the other one. That extra fades out from 20 to 60 points.
 function hasRoom(cx, at){
+  if (G.spider && spiderClash(cx, at, G.spider.t)) return false;
   var ease = clamp(1 - (G.score - 20)/40, 0, 1);
   return G.books.every(function(b){
     if (b.tumble) return true;
@@ -885,6 +888,61 @@ function spawnCat(pink){
   }
   return false;
 }
+// A white spider on a thread. It dangles under the bookcase as a warning, plunges
+// to the top of the stack and springs back. Touching it costs KNOCKS books.
+// The timings are seconds since it appeared.
+var SPIDER = { FROM: 15, EVERY: [16, 28], KNOCKS: 5, PLUNGE: 0.95, DOWN: 1.25, BACK: 1.4, GONE: 1.65, r: 11 };
+// Would a book landing at cx in "at" seconds force the player under the spider?
+function spiderClash(cx, at, t){
+  return Math.abs(cx - (G.spider ? G.spider.x : 0)) < 120 && at > SPIDER.PLUNGE - 0.35 - t && at < SPIDER.GONE + 0.35 - t;
+}
+function spiderTry(){
+  var s = surface(), x = clamp(s.cx + rnd(-90, 90), 40, W - 40);
+  G.spider = { x: x, t: 0, y: CASE.bottom, hit: false, from: 0 };
+  if (G.books.some(function(b){ return !b.tumble && spiderClash(b.cx, arrival(b.y, b.h, b.vy), 0); })) G.spider = null;
+}
+function spiderStep(dt){
+  var p = G.spider;
+  if (!p){
+    if (G.score < SPIDER.FROM) return;
+    G.spiderIn -= dt;
+    if (G.spiderIn <= 0){ G.spiderIn = 0.1; spiderTry(); }   // keep trying until the way is clear
+    return;
+  }
+  var was = p.t, home = CASE.bottom + 24;
+  p.t += dt;
+  var low = Math.min(surface().y + G.shift + 26, H - 30), k;
+  if (p.t < SPIDER.PLUNGE) p.y = CASE.bottom + 24*Math.min(1, p.t/0.25) + (reduce ? 0 : Math.sin(p.t*22)*3);
+  else if (p.t < SPIDER.DOWN){
+    if (was < SPIDER.PLUNGE) sfxZip(false);
+    k = (p.t - SPIDER.PLUNGE)/(SPIDER.DOWN - SPIDER.PLUNGE);
+    p.y = home + (low - home)*k*k;
+  }
+  else if (p.t < SPIDER.BACK) p.from = p.y = p.hit ? p.y : low;
+  else if (p.t < SPIDER.GONE){
+    if (was < SPIDER.BACK) sfxZip(true);
+    k = (p.t - SPIDER.BACK)/(SPIDER.GONE - SPIDER.BACK);
+    p.y = p.from + (CASE.bottom - 10 - p.from)*k*(2 - k);
+  }
+  else { G.spider = null; G.spiderIn = rnd(SPIDER.EVERY[0], SPIDER.EVERY[1]); return; }
+  if (!p.hit && p.t >= SPIDER.PLUNGE && spiderTouches(p)) spiderHit(p);
+}
+function spiderTouches(p){
+  var y = CART_TOP - stackH() + G.shift;
+  for (var i = G.stack.length - 1; i >= 0 && y < p.y + SPIDER.r; i--){
+    var b = G.stack[i];
+    if (Math.abs(p.x - cart.cx - b.dx) < b.w/2 + SPIDER.r - 3) return true;
+    y += b.h;
+  }
+  return false;
+}
+function spiderHit(p){
+  p.hit = true;
+  p.from = p.y;
+  p.t = Math.max(p.t, SPIDER.BACK - 0.02);       // springs straight back
+  knockOff(SPIDER.KNOCKS, p.x < cart.cx ? 1 : -1, "spider");
+  sfxMiss();
+}
 function spawnWave(){
   if (G.pinks && spawnCat(true)){ G.pinks--; G.spawnIn = 0.6; return; }
   if (!G.catWaits) G.catWaits = catDue();       // once due, it waits for a safe moment
@@ -938,24 +996,28 @@ function caughtPink(b){
   catRuns(b, -330);
   hudSync();
 }
-function caughtCat(b){
-  if (b.pink){ caughtPink(b); return; }
+// Sends the top books flying. Their points go with them, but no life is lost.
+function knockOff(count, dir, label){
   var y = CART_TOP - stackH(), lost = 0;
-  for (var i = 0; i < CAT.KNOCKS && G.stack.length; i++){
-    var k = G.stack.pop(), side = i % 2 ? -b.dir : b.dir;
+  for (var i = 0; i < count && G.stack.length; i++){
+    var k = G.stack.pop(), side = i % 2 ? -dir : dir;
     lost += k.heavy ? 3 : 1;
     G.books.push({ cx: cart.cx + k.dx, y: y, w: k.w, h: k.h, s: k.s, heavy: k.heavy, bands: k.bands,
                    rot: 0, vr: side * rnd(3, 7), vx: side * rnd(90, 190), vy: -rnd(120, 260),
                    tumble: true, dead: false });
     y += k.h;
   }
-  G.score -= lost;                       // the points go with the books, but no life is lost
-  G.toast = { text: t("cat") + (lost ? "  \u2212" + lost : ""), t: 2 };
+  G.score -= lost;
+  G.toast = { text: t(label) + (lost ? "  \u2212" + lost : ""), t: 2 };
   if (!reduce) G.shake = 5;
+  hudSync();
+}
+function caughtCat(b){
+  if (b.pink){ caughtPink(b); return; }
+  knockOff(CAT.KNOCKS, b.dir, "cat");
   puff(b.cx, b.y + b.h, 6, "#8a7f66");
   sfxMeow();
   catRuns(b, -330);
-  hudSync();
 }
 function catRuns(b, vy){ b.tumble = true; b.vx = b.dir * 230; b.vy = vy; }
 function dropped(b, side){
@@ -994,6 +1056,7 @@ function step(dt){
   // falling books
   refillCase(dt);
   roamStep(dt);
+  spiderStep(dt);
   G.spawnIn -= dt;
   if (G.spawnIn <= 0) spawnWave();
 
@@ -1222,6 +1285,29 @@ function drawRoam(){
   catBody(BLACK, roam.moving ? "walk" : swat ? "swat" : "sit", sw);
   ctx.restore();
 }
+function drawSpider(){
+  var p = G.spider;
+  if (!p) return;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, CASE.bottom, W, H); ctx.clip();   // it comes out from under the case
+  ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(p.x, CASE.bottom); ctx.lineTo(p.x, p.y); ctx.stroke();
+  ctx.translate(p.x, p.y);
+  ctx.lineCap = ctx.lineJoin = "round";
+  // legs and body twice: a dark edge first, so it shows up against the pages
+  var fast = p.t >= SPIDER.PLUNGE && p.t < SPIDER.DOWN;
+  [["#2b3440", 4.4, 1.4], ["#ffffff", 2, 0]].forEach(function(c){
+    ctx.strokeStyle = ctx.fillStyle = c[0]; ctx.lineWidth = c[1];
+    for (var i = 0; i < 4; i++) [-1, 1].forEach(function(d){
+      var a = fast ? -9 : -5 + i*2, b = fast ? -15 + i*2 : 1 + i*4;
+      ctx.beginPath(); ctx.moveTo(d*4, -2 + i*2); ctx.lineTo(d*(11 + (i % 3 ? 2 : 0)), a + i*2); ctx.lineTo(d*15, b); ctx.stroke();
+    });
+    ctx.beginPath(); ctx.arc(0, -3, 7.5 + c[2], 0, 6.2832); ctx.arc(0, 6, 5 + c[2], 0, 6.2832); ctx.fill();
+  });
+  ctx.fillStyle = "#b3202a";
+  ctx.beginPath(); ctx.arc(-2, 7, 1.4, 0, 6.2832); ctx.arc(2, 7, 1.4, 0, 6.2832); ctx.fill();
+  ctx.restore();
+}
 // a cat that is falling, or running off afterwards
 function drawCat(b){
   var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, c = b.pink ? PINK : BLACK;
@@ -1330,6 +1416,7 @@ function render(){
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  drawSpider();
   drawToast();
   ctx.restore();
 
