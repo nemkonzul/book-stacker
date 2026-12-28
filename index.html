@@ -758,26 +758,46 @@ function refillCase(dt){
 }
 
 /* ---------------- spawning ---------------- */
+// Seconds until a book falling at speed vy is level with the top of the stack.
+function arrival(y, h, vy){ return (surface().y - y - h)/vy; }
+// Keeps books from reaching the stack together: always a quarter second apart,
+// plus time to cross to the other one. That extra fades out from 20 to 60 points.
+function hasRoom(cx, at){
+  var ease = clamp(1 - (G.score - 20)/40, 0, 1);
+  return G.books.every(function(b){
+    if (b.tumble) return true;
+    return Math.abs(at - arrival(b.y, b.h, b.vy)) >= 0.25 + ease * Math.abs(cx - b.cx)/400;
+  });
+}
+// Tries a few slots and speeds; returns false if every one would crowd another book.
 function spawn(){
   var heavy = G.score >= 18 && Math.random() < 0.07;
   var w = heavy ? 126 : rnd(52, 98);
-  var slot = takeSlot(w, heavy);
-  var h = heavy ? 27 : clamp(slot.w, 15, 22);
   var base = Math.min(400, 118 + G.score * 2.5);
-  var sp = base * (heavy ? 1.18 : rnd(0.72, 1.12));
+  var slot, h, cx, y, sp, ok = false;
+  for (var i = 0; i < 12 && !ok; i++){
+    slot = takeSlot(w, heavy);
+    h = heavy ? 27 : clamp(slot.w, 15, 22);
+    cx = clamp(slot.cx, 26 + w/2, W - 26 - w/2);
+    y = -G.shift - h - rnd(10, 70);
+    sp = base * (heavy ? 1.18 : rnd(0.72, 1.12));
+    ok = hasRoom(cx, arrival(y, h, sp));
+  }
+  if (!ok) return false;
   slot.empty = rnd(4, 6);
   // y starts above the screen; until it reaches the slot the book is drawn
   // working loose on its shelf, which gives the player a moment's warning.
   G.books.push({
-    cx: clamp(slot.cx, 26 + w/2, W - 26 - w/2), len: slot.len, shelfY: slot.floorY - slot.len/2,
-    y: -G.shift - h - rnd(10, 70),
+    cx: cx, len: slot.len, shelfY: slot.floorY - slot.len/2,
+    y: y,
     w: w, h: h, vy: sp, s: slot.s, heavy: heavy,
     rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
     bands: slot.bands
   });
+  return true;
 }
 function spawnWave(){
-  spawn();
+  if (!spawn()){ G.spawnIn = 0.1; return; }     // too crowded, try again shortly
   if (G.score >= 26 && Math.random() < 0.15) spawn();
   G.spawnIn = Math.max(0.60, 1.80 - G.score * 0.021) * rnd(0.88, 1.12);
 }
@@ -1160,7 +1180,7 @@ document.getElementById("btnResume").addEventListener("click", function(){ begin
 /* ---------------- tilt steering (phones and tablets, opt-in) ----------------
    Lean the device left or right to roll the trolley. Raise FULL or lower SPEED
    to make it gentler. Keys and touch always win over tilt. */
-var TILT = { DEAD: 4, FULL: 30, SPEED: 300 };   // degrees, degrees, units per second
+var TILT = { DEAD: 3, FULL: 25, SPEED: 330 };   // degrees, degrees, units per second
 var tilt = { on: load(LS_TILT) === "1", listening: false, blocked: false, deg: 0 };
 var tiltBtns = document.querySelectorAll(".tilt");
 // Any touch screen counts. Checked again on resize, since a browser's phone

@@ -56,7 +56,7 @@ See [worker/README.md](worker/README.md) for deployment, the API and its limits,
 - **Drawing:** The room, bookcase, books and trolley are drawn in code on a 2D canvas, with no image files. The score strip and the cards are HTML laid over it. The playfield is 480 units wide and 760 tall, scaled to fit the window. On tall phone screens it grows to as much as 1,100 units tall to fill the view.
 - **Game loop:** `requestAnimationFrame` calls `frame()`, which runs `step()` to update the game and `render()` to draw it. Movement is based on elapsed time, so speed doesn't depend on the screen's refresh rate.
 - **Stacking:** There is no physics engine. A book is caught if it overlaps the top of the stack by at least 26% of its own width (11 units minimum), and it keeps its offset from the trolley. The tower's lean is only visual.
-- **Difficulty:** Everything depends on the score. The base fall speed rises from 118 to 400 units per second, and the average gap between books shrinks from 1.8 to 0.6 seconds. From 26 points, two books can fall at once.
+- **Difficulty:** Everything depends on the score. The base fall speed rises from 118 to 400 units per second, and the average gap between books shrinks from 1.8 to 0.6 seconds. From 26 points, two books can fall at once. Books are timed to reach the stack at least a quarter of a second apart, with more time between distant books at lower scores.
 - **Input and sound:** Keyboard, mouse, touch and tilt all steer the same trolley. Sound effects are generated with the Web Audio API.
 - **Scores:** Names and personal bests are kept in `localStorage`. Each name has its own random ID, which the leaderboard uses to store one best score per name in each browser.
 
