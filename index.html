@@ -876,7 +876,7 @@ function spawnCat(pink){
   var base = Math.min(400, 118 + G.score * 2.5);
   for (var i = 0; i < 12; i++){
     var slot = pink ? pick(gaps.length && i < 8 ? gaps : fits) : null;
-    var cx = pink ? slot.cx : roam.x, sp = base * rnd(0.75, 0.95);
+    var cx = pink ? slot.cx : roam.x, sp = base * (pink ? rnd(0.75, 0.95) : rnd(1.0, 1.2));
     var y = -G.shift - CAT.h - rnd(10, 70);
     if (!hasRoom(cx, arrival(y, CAT.h, sp))) continue;
     G.books.push({ cat: true, pink: pink, cx: cx, y: y, w: CAT.w, h: CAT.h, vy: sp, vx: 0,
