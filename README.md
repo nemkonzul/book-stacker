@@ -15,6 +15,7 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 
 - A book must land on the top of the stack, or on the trolley if the stack is empty. One that only clips the edge falls off and counts as a drop.
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
+- From 10 points, a black cat may very occasionally fall too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
 - Books fall faster and more often as your score rises.
 
 Tilt steering is off by default. On a phone or tablet, turn it on with the button on the title, pause or end card. iPhones ask for permission first. To change the sensitivity, edit the `TILT` values in `index.html`.

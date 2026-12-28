@@ -261,7 +261,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!",
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
     noScores: "No scores posted yet. Yours would be the first.",
@@ -294,7 +294,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!",
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
     noScores: "Még nincs eredmény. A tiéd lehet az első.",
@@ -346,7 +346,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -401,6 +401,10 @@ function tone(freq, dur, type, vol, slideTo){
 function sfxCatch(n){ tone(150 + Math.min(n, 14)*7, 0.11, "triangle", 0.16); tone(430, 0.045, "sine", 0.05); }
 function sfxHeavy(){ tone(96, 0.2, "sawtooth", 0.13, 62); tone(300, 0.07, "triangle", 0.07); }
 function sfxMiss(){ tone(120, 0.26, "square", 0.1, 48); }
+function sfxMeow(){
+  tone(520, 0.17, "triangle", 0.15, 900);
+  setTimeout(function(){ tone(880, 0.32, "triangle", 0.13, 430); }, 140);
+}
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
 elMute.addEventListener("click", function(){
   muted = !muted; store(LS_MUTE, muted ? "1" : "0");
@@ -691,7 +695,7 @@ function reset(){
   G.score = 0; G.lives = 3; G.caught = 0; G.milestone = 0;
   G.books.length = 0; G.stack.length = 0; G.puffs.length = 0;
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
-  G.spawnIn = 0.55;
+  G.spawnIn = 0.55; G.sinceCat = 0;
   buildCase();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
@@ -785,6 +789,7 @@ function spawn(){
   }
   if (!ok) return false;
   slot.empty = rnd(4, 6);
+  G.sinceCat++;
   // y starts above the screen; until it reaches the slot the book is drawn
   // working loose on its shelf, which gives the player a moment's warning.
   G.books.push({
@@ -796,7 +801,28 @@ function spawn(){
   });
   return true;
 }
+// A black cat, now and then. Catch it and it knocks the top books off the stack;
+// let it pass and nothing happens. It climbs out of a gap on the shelf.
+var CAT = { FROM: 10, REST: 15, CHANCE: 0.03, KNOCKS: 3, w: 48, h: 32 };
+function catDue(){ return G.score >= CAT.FROM && G.sinceCat >= CAT.REST && Math.random() < CAT.CHANCE; }
+function spawnCat(){
+  var fits = slots.filter(function(s){ return s.cx >= 60 && s.cx <= W - 60; });
+  var gaps = fits.filter(function(s){ return s.empty; });
+  var sp = Math.min(400, 118 + G.score * 2.5) * 0.85;
+  for (var i = 0; i < 12; i++){
+    var slot = pick(gaps.length && i < 8 ? gaps : fits);
+    var y = -G.shift - CAT.h - rnd(10, 70);
+    if (!hasRoom(slot.cx, arrival(y, CAT.h, sp))) continue;
+    slot.empty = 5;
+    G.books.push({ cat: true, cx: slot.cx, y: y, w: CAT.w, h: CAT.h, vy: sp, vx: 0,
+                   shelfY: slot.floorY - 16, dir: slot.cx < W/2 ? 1 : -1, tumble: false, dead: false });
+    G.sinceCat = 0;
+    return true;
+  }
+  return false;
+}
 function spawnWave(){
+  if (catDue() && spawnCat()){ G.spawnIn = 0.6; return; }
   if (!spawn()){ G.spawnIn = 0.1; return; }     // too crowded, try again shortly
   if (G.score >= 26 && Math.random() < 0.15) spawn();
   G.spawnIn = Math.max(0.60, 1.80 - G.score * 0.021) * rnd(0.88, 1.12);
@@ -832,6 +858,25 @@ function caught(b){
   }
   hudSync();
 }
+function caughtCat(b){
+  var y = CART_TOP - stackH(), lost = 0;
+  for (var i = 0; i < CAT.KNOCKS && G.stack.length; i++){
+    var k = G.stack.pop(), side = i % 2 ? -b.dir : b.dir;
+    lost += k.heavy ? 3 : 1;
+    G.books.push({ cx: cart.cx + k.dx, y: y, w: k.w, h: k.h, s: k.s, heavy: k.heavy, bands: k.bands,
+                   rot: 0, vr: side * rnd(3, 7), vx: side * rnd(90, 190), vy: -rnd(120, 260),
+                   tumble: true, dead: false });
+    y += k.h;
+  }
+  G.score -= lost;                       // the points go with the books, but no life is lost
+  G.toast = { text: t("cat") + (lost ? "  \u2212" + lost : ""), t: 2 };
+  if (!reduce) G.shake = 5;
+  puff(b.cx, b.y + b.h, 6, "#8a7f66");
+  sfxMeow();
+  catRuns(b, -330);
+  hudSync();
+}
+function catRuns(b, vy){ b.tumble = true; b.vx = b.dir * 230; b.vy = vy; }
 function dropped(b, side){
   if (G.phase !== "play") { b.dead = true; return; }
   if (side){ b.tumble = true; b.vr = side * rnd(4, 8); b.vx = side * rnd(60, 150); b.vy *= 0.6; }
@@ -878,6 +923,12 @@ function step(dt){
     var b = G.books[i];
     var prevBottom = b.y + b.h;
     b.y += b.vy * dt;
+    if (b.tumble && b.cat){                 // off it goes, along the floor if it gets there
+      b.cx += b.vx * dt; b.vy += 900 * dt;
+      if (b.y + b.h >= FLOOR){ b.y = FLOOR - b.h; b.vy = 0; }
+      if (b.cx < -b.w || b.cx > W + b.w || b.y > visBottom + 120) b.dead = true;
+      continue;
+    }
     if (b.tumble){
       b.rot += b.vr * dt; b.cx += b.vx * dt; b.vy += 900 * dt;
       if (b.y > visBottom + 120) b.dead = true;
@@ -886,16 +937,22 @@ function step(dt){
     var bottom = b.y + b.h;
     if (prevBottom < surf.y && bottom >= surf.y){
       var ov = Math.min(b.cx + b.w/2, surf.cx + surf.w/2) - Math.max(b.cx - b.w/2, surf.cx - surf.w/2);
-      if (ov >= Math.max(11, b.w * 0.26)){ caught(b); continue; }
-      if (ov > 0){ dropped(b, b.cx > surf.cx ? 1 : -1); continue; }
+      if (b.cat){ if (ov >= b.w * 0.35){ caughtCat(b); surf = surface(); continue; } }
+      else if (ov >= Math.max(11, b.w * 0.26)){ caught(b); continue; }
+      else if (ov > 0){ dropped(b, b.cx > surf.cx ? 1 : -1); continue; }
     }
-    if (bottom >= deathY){ dropped(b, 0); }
+    if (b.cat){
+      if (bottom >= FLOOR && visBottom > FLOOR) catRuns(b, 0);
+      else if (b.y > visBottom) b.dead = true;
+    }
+    else if (bottom >= deathY){ dropped(b, 0); }
   }
   for (var j = G.books.length - 1; j >= 0; j--) if (G.books[j].dead) G.books.splice(j, 1);
 
   // camera
   var target = Math.max(0, SCROLL_AT - surface().y);
-  G.shift += (target - G.shift) * Math.min(1, dt * 5);
+  // easing back down is slower than any book falls, so none ever seems to rise
+  G.shift += Math.max((target - G.shift) * Math.min(1, dt * 5), -60 * dt);
 
   // decay
   for (var k = 0; k < G.stack.length; k++) if (G.stack[k].pop > 0) G.stack[k].pop = Math.max(0, G.stack[k].pop - dt * 5.5);
@@ -1030,6 +1087,49 @@ function drawCase(){
   ctx.fillStyle = "#6d503a"; ctx.fillRect(x - 4, CASE.top, w + 8, 8);
   ctx.fillStyle = "rgba(255,214,130,.25)"; ctx.fillRect(x - 4, CASE.top, w + 8, 1.2);
 }
+// black cat: eyes in a gap on the shelf, then falling legs-out, then running off
+function drawCat(b){
+  var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, peek = !b.tumble && cy < shelf;
+  ctx.save();
+  if (peek){
+    ctx.globalAlpha = clamp(1.3 - (shelf - cy)/90, 0, 1);
+    ctx.translate(b.cx, shelf);
+    catHead(0, 4, 0.8);
+    ctx.restore();
+    return;
+  }
+  var run = b.tumble && b.vy === 0, k = b.tumble ? 1 : clamp(0.6 + (cy - shelf)/100, 0, 1);
+  var sw = reduce ? 0 : Math.sin(b.tumble ? b.cx * 0.16 : cy * 0.09);
+  ctx.translate(b.cx, cy);
+  ctx.scale(k * b.dir, k);
+  ctx.strokeStyle = ctx.fillStyle = "#12141a";
+  ctx.lineCap = "round";
+  // tail
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-15, -2); ctx.quadraticCurveTo(-27, -4, -23 + sw*3, -19); ctx.stroke();
+  // legs
+  ctx.lineWidth = 4.5;
+  var a = run ? sw*8 : 4 + sw*2;
+  [[-13, -a], [-8, run ? a : -a + 3], [8, run ? -a : a - 3], [13, a]].forEach(function(l){
+    ctx.beginPath(); ctx.moveTo(l[0], 2); ctx.lineTo(l[0] + l[1], 14); ctx.stroke();
+  });
+  // body
+  ctx.beginPath(); ctx.ellipse(0, 0, 18, 8.5, 0, 0, 6.2832); ctx.fill();
+  catHead(17, -7, 1);
+  ctx.restore();
+}
+function catHead(x, y, k){
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  ctx.fillStyle = "#12141a";
+  ctx.beginPath(); ctx.arc(0, 0, 8.5, 0, 6.2832); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-8, -3); ctx.lineTo(-7, -14); ctx.lineTo(-1, -7);
+  ctx.moveTo(8, -3); ctx.lineTo(7, -14); ctx.lineTo(1, -7); ctx.fill();
+  ctx.fillStyle = "#e6d75a";
+  ctx.beginPath(); ctx.ellipse(-3.4, -1, 2.3, 2.8, 0, 0, 6.2832); ctx.ellipse(3.4, -1, 2.3, 2.8, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#12141a"; ctx.fillRect(-3.9, -3.2, 1, 4.4); ctx.fillRect(2.9, -3.2, 1, 4.4);
+  ctx.restore();
+}
 // a book on its way down: upright on the shelf, then tipping flat as it falls
 function drawFalling(b){
   var cy = b.y + b.h/2, shelf = b.shelfY - G.shift;
@@ -1093,7 +1193,8 @@ function render(){
   drawStack();
   for (var i = 0; i < G.books.length; i++){
     var b = G.books[i];
-    if (b.tumble){
+    if (b.cat) drawCat(b);
+    else if (b.tumble){
       ctx.save(); ctx.translate(b.cx, b.y + b.h/2); ctx.rotate(b.rot);
       book(-b.w/2, -b.h/2, b.w, b.h, b.s, b.bands, 0);
       ctx.restore();
