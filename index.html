@@ -927,7 +927,7 @@ function spawnCat(pink){
 // A white spider on a thread. It dangles under the bookcase as a warning, plunges
 // to the top of the stack and springs back. Touching it costs KNOCKS books.
 // The timings are seconds since it appeared.
-var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: 5, PLUNGE: 0.95, DOWN: 1.25, BACK: 1.4, GONE: 1.65, r: 11 };
+var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: 5, PLUNGE: 0.95, DOWN: 1.32, BACK: 1.5, GONE: 1.80, r: 11 };
 // Would a book landing at cx in "at" seconds force the player under the spider?
 function spiderClash(cx, at, t){
   return Math.abs(cx - (G.spider ? G.spider.x : 0)) < 120 && at > SPIDER.PLUNGE - 0.35 - t && at < SPIDER.GONE + 0.35 - t;
@@ -1225,8 +1225,8 @@ function drawStack(){
 
 var wallGrad = null;
 var WALLS = [["#5c7089", "#4c5e74", "#364456"],    // level 1: blue
-             ["#557a72", "#456860", "#304a46"],    // level 2: green
-             ["#7a6488", "#645173", "#463954"]];   // level 3: plum
+             ["#cfa646", "#b48c36", "#7f6026"],    // level 2: mustard
+             ["#45c4ba", "#2ea8a2", "#1d7274"]];   // level 3: bright teal
 function wall(){
   if (!wallGrad){
     wallGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -1426,8 +1426,8 @@ function drawBanner(){
   ctx.save();
   ctx.globalAlpha = Math.min(1, G.banner.t/0.5, (2.6 - G.banner.t)/0.25 + 0.05);
   ctx.textAlign = "center";
-  ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 8;
-  ctx.fillStyle = "#e9dfc8";
+  ctx.shadowColor = "rgba(0,0,0,.75)"; ctx.shadowBlur = 10;
+  ctx.fillStyle = "#fffaf0";
   ctx.font = '600 44px "Bodoni Moda", Didot, "Times New Roman", serif';
   ctx.fillText(G.banner.text, W/2, 268);
   ctx.font = '500 13px "IBM Plex Mono", monospace';
