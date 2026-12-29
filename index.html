@@ -267,6 +267,8 @@ var TEXT = {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", pinkLife: "Purr! +1 life", pinkFull: "Purr!", spider: "Spider!",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
+    mouse: "Squeak! Slower books",
+    lamp: "The lamp is failing\u2026",
     levelNote: ["Reach 40 points for level 2", "Watch out for the white spider", "Reach 120 points to finish", "Now go for the record"],
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
@@ -302,6 +304,8 @@ var TEXT = {
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", spider: "Pók!",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
+    mouse: "Cin-cin! Lassabb könyvek",
+    lamp: "Pislákol a lámpa\u2026",
     levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a fehér pókkal!", "120 pontnál teljesíted", "Most jöhet a rekord!"],
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
@@ -354,7 +358,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, levelsDone: false, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, levelsDone: false, slow: 0, lampBad: false, lampT: 0, dark: 0, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -415,6 +419,10 @@ function sfxMeow(){
 }
 function sfxPurr(){
   [520, 660, 880].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.16, "sine", 0.1); }, i*90); });
+}
+function sfxSqueak(){
+  tone(1500, 0.09, "sine", 0.09, 2300);
+  setTimeout(function(){ tone(1700, 0.12, "sine", 0.08, 2500); }, 110);
 }
 function sfxZip(up){ tone(up ? 320 : 1100, 0.2, "sine", 0.07, up ? 1100 : 320); }
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
@@ -717,6 +725,34 @@ function levelCheck(){
   [523, 659, 784, 1047].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.18, "triangle", 0.1); }, i*110); });
 }
 
+/* ---------------- failing lamp ----------------
+   From LAMP.FROM points the room dims in soft double flickers. Only the room goes
+   dark, so books stay visible but the black cat is hard to see. Keep it slow: more
+   than three flashes a second can trigger seizures in people with photosensitive
+   epilepsy. Players who ask their device for less motion get a steady dim room. */
+var LAMP = { FROM: 100, REST: [2.5, 5], DEPTH: 0.72,
+             DIM: [[0, 0], [0.2, 1], [0.5, 0.2], [0.8, 1], [1.6, 1], [2, 0]] };   // [seconds, darkness]
+function lampStep(dt){
+  if (G.score < LAMP.FROM){                // back under the line: the lamp recovers
+    G.lampBad = false;
+    G.dark = Math.max(0, G.dark - dt*2.5);
+    return;
+  }
+  if (!G.lampBad){
+    G.lampBad = true; G.lampT = -0.8;
+    G.toast = { text: t("lamp"), t: 2.4 };
+  }
+  if (reduce){ G.dark = Math.min(0.5, G.dark + dt*0.4); return; }
+  G.lampT += dt;                           // below zero: waiting for the next flicker
+  G.dark = 0;
+  if (G.lampT <= 0) return;
+  for (var i = 1; i < LAMP.DIM.length; i++){
+    var a = LAMP.DIM[i-1], b = LAMP.DIM[i];
+    if (G.lampT < b[0]){ G.dark = a[1] + (b[1] - a[1])*(G.lampT - a[0])/(b[0] - a[0]); return; }
+  }
+  G.lampT = -rnd(LAMP.REST[0], LAMP.REST[1]);
+}
+
 /* ---------------- game flow ---------------- */
 function show(card){
   [cardTitle, cardOver, cardPause].forEach(function(c){ c.classList.toggle("on", c === card); });
@@ -735,8 +771,9 @@ function reset(){
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
   G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
   G.spider = null; G.spiderIn = rnd(4, 10);
+  G.lampBad = false; G.dark = 0; G.slow = 0;
   setLevel(1); G.levelsDone = false; showLevel();
-  buildCase(); resetRoam();
+  buildCase(); resetRoam(); resetMouse();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
 }
@@ -886,6 +923,13 @@ function roamStep(dt){
   var floorY = CASE.rows[roam.row], dy = floorY - roam.y;
   roam.y += clamp(dy, -190*dt, 190*dt);    // hop between shelves
   roam.moving = false;
+  var hunt = mouse.on && !p;
+  if (hunt){                               // stays a pounce behind, on its own side of the mouse
+    roam.row = mouse.row;
+    roam.goal = clamp(mouse.x + (roam.x > mouse.x ? 42 : -42), ROAM_MIN, ROAM_MAX);
+  }
+  else if (roam.hunting){ roam.goal = null; roam.rest = 0.5; }
+  roam.hunting = hunt;
   if (roam.goal === null){
     roam.rest -= dt;
     // when it is due to fall it stays put, unless it is too close to the edge
@@ -895,14 +939,69 @@ function roamStep(dt){
     }
     return;
   }
-  var d = roam.goal - roam.x, v = (p ? roamRun() : 48)*dt;
+  var d = roam.goal - roam.x, v = (p ? roamRun() : hunt ? 165 : 48)*dt;
   if (Math.abs(d) > v){ roam.x += d > 0 ? v : -v; roam.dir = d > 0 ? 1 : -1; roam.moving = true; }
   else {
     roam.x = roam.goal;
     if (p) roam.dir = -roam.side;          // face the book and swat it
+    else if (hunt) roam.dir = mouse.x > roam.x ? 1 : -1;
     else { roam.goal = null; roam.rest = rnd(0.4, 1.8); }
   }
 }
+// A mouse shows up now and then and the cat chases it round the shelves. In the
+// end it slips into a gap or falls off. Catch it and the books fall slower for a bit.
+var MOUSE = { FROM: 5, REST: [12, 20], RUN: [4, 7], FALLS: 0.75, SPEED: 160, w: 30, h: 16,
+              SLOW: 0.7, FOR: 10 };       // speed while it lasts, and seconds it lasts
+var mouse = {};
+function resetMouse(){ mouse = { on: false, wait: rnd(6, 14), x: 0, y: 0, row: 0, dir: 1, left: 0, turn: 0, falls: false }; }
+function mouseStep(dt){
+  var m = mouse;
+  if (!m.on){
+    if (G.score < MOUSE.FROM || roam.away) return;
+    m.wait -= dt;
+    if (m.wait > 0) return;
+    m.on = true; m.turn = 0;
+    m.dir = roam.x > W/2 ? 1 : -1;         // in from the end further from the cat
+    m.x = m.dir > 0 ? ROAM_MIN : ROAM_MAX;
+    m.row = 1 - roam.row; m.y = CASE.rows[m.row];
+    m.left = rnd(MOUSE.RUN[0], MOUSE.RUN[1]); m.falls = Math.random() < MOUSE.FALLS;
+    return;
+  }
+  m.left -= dt; m.turn -= dt;
+  m.y += clamp(CASE.rows[m.row] - m.y, -230*dt, 230*dt);
+  m.x += m.dir * MOUSE.SPEED * dt;
+  if (m.x < ROAM_MIN || m.x > ROAM_MAX){   // end of the shelf: hop to the other one and back
+    m.x = clamp(m.x, ROAM_MIN, ROAM_MAX);
+    m.dir = -m.dir; m.row = 1 - m.row; m.turn = 0.5;
+  }
+  else if (m.turn <= 0 && !roam.away && roam.row === m.row && (roam.x - m.x)*m.dir > 0 && Math.abs(roam.x - m.x) < 70){
+    m.row = 1 - m.row; m.turn = 0.5;       // cat in the way
+  }
+  if (m.left > 0) return;
+  if (m.falls && !mouseFalls()) return;    // wait for a safe moment
+  m.on = false; m.wait = rnd(MOUSE.REST[0], MOUSE.REST[1]);
+}
+function mouseFalls(){
+  var m = mouse;
+  if (m.x < 60 || m.x > W - 60 || m.y !== CASE.rows[m.row]) return false;
+  var base = Math.min(400, 118 + G.score * 2.5);
+  for (var i = 0; i < 8; i++){
+    var sp = base * rnd(0.8, 1.05), y = -G.shift - MOUSE.h - rnd(10, 70);
+    if (!hasRoom(m.x, arrival(y, MOUSE.h, sp))) continue;
+    G.books.push({ cat: true, mouse: true, cx: m.x, y: y, w: MOUSE.w, h: MOUSE.h, vy: sp, vx: 0,
+                   shelfY: m.y - 8, dir: m.dir, tumble: false, dead: false });
+    return true;
+  }
+  return false;
+}
+function caughtMouse(b){
+  G.slow = MOUSE.FOR;
+  G.toast = { text: t("mouse"), t: 2 };
+  sfxSqueak();
+  catRuns(b, -300);
+}
+// How fast falling things move: 1 normally, less while the mouse's gift lasts.
+function pace(){ return 1 - (1 - MOUSE.SLOW) * Math.min(1, G.slow/0.6); }
 function catDue(){ return G.score >= CAT.FROM && G.sinceCat >= CAT.REST && Math.random() < CAT.CHANCE; }
 function spawnCat(pink){
   // the black cat falls from where it stands, the pink one climbs out of a gap
@@ -1051,6 +1150,7 @@ function knockOff(count, dir, label){
 }
 function caughtCat(b){
   if (b.pink){ caughtPink(b); return; }
+  if (b.mouse){ caughtMouse(b); return; }
   knockOff(CAT.KNOCKS, b.dir, "cat");
   puff(b.cx, b.y + b.h, 6, "#8a7f66");
   sfxMeow();
@@ -1091,10 +1191,15 @@ function step(dt){
   if (cart.cx > W - margin){ cart.cx = W - margin; cart.vx *= -0.25; }
 
   // falling books
+  // everything that falls shares one clock, so slowing it keeps the spacing right
+  var fall = dt * pace();
+  G.slow = Math.max(0, G.slow - dt);
   refillCase(dt);
   roamStep(dt);
-  spiderStep(dt);
-  G.spawnIn -= dt;
+  mouseStep(dt);
+  spiderStep(fall);
+  lampStep(dt);
+  G.spawnIn -= fall;
   if (G.spawnIn <= 0) spawnWave();
 
   var surf = surface();
@@ -1104,7 +1209,7 @@ function step(dt){
   for (var i = 0; i < G.books.length; i++){
     var b = G.books[i];
     var prevBottom = b.y + b.h;
-    b.y += b.vy * dt;
+    b.y += b.vy * (b.tumble ? dt : fall);
     if (b.tumble && b.cat){                 // off it goes, along the floor if it gets there
       b.cx += b.vx * dt; b.vy += 900 * dt;
       if (b.y + b.h >= FLOOR){ b.y = FLOOR - b.h; b.vy = 0; }
@@ -1242,6 +1347,7 @@ function drawRoom(){
   g.addColorStop(1, "rgba(255,219,150,0)");
   ctx.fillStyle = g; ctx.fillRect(0, CASE.bottom, W, 320);
   drawCase();
+  drawMouse();
   drawRoam();
   drawPlate();
 }
@@ -1314,6 +1420,36 @@ function heart(x, y, k){
   ctx.bezierCurveTo(-10, -1, -6, -8, 0, -3); ctx.bezierCurveTo(6, -8, 10, -1, 0, 6); ctx.fill();
   ctx.restore();
 }
+function mouseBody(sw){
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#e3a3a8"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-10, 3); ctx.quadraticCurveTo(-18, 5 + sw*2, -22, -2 + sw*3); ctx.stroke();
+  // dark edge first, then the mouse
+  [["#2a2523", 1.4], ["#d9d4cc", 0]].forEach(function(c){
+    ctx.fillStyle = c[0];
+    ctx.beginPath(); ctx.ellipse(-1, 1, 11 + c[1], 6 + c[1], 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(9, 0, 6.5 + c[1], 4.6 + c[1], 0.25, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(5, -6, 4 + c[1], 0, 6.2832); ctx.fill();
+  });
+  ctx.fillStyle = "#e3a3a8";
+  ctx.beginPath(); ctx.arc(5, -6, 2.3, 0, 6.2832); ctx.arc(15.4, 1.2, 1.4, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#1b1614";
+  ctx.beginPath(); ctx.arc(10.5, -1.2, 1.2, 0, 6.2832); ctx.fill();
+}
+function drawMouse(){
+  if (!mouse.on) return;
+  ctx.save();
+  ctx.translate(mouse.x, mouse.y - 8 - (reduce ? 0 : Math.abs(Math.sin(mouse.x*0.3))*1.5));
+  ctx.scale(mouse.dir, 1);
+  mouseBody(reduce ? 0 : Math.sin(mouse.x*0.2));
+  ctx.restore();
+}
+// time left of slower books, under the level plate
+function drawSlow(){
+  if (G.slow <= 0) return;
+  ctx.fillStyle = "rgba(16,22,30,.45)"; ctx.fillRect(W/2 - 41, 169, 82, 5);
+  ctx.fillStyle = "#fffaf0"; ctx.fillRect(W/2 - 40, 170, 80 * G.slow/MOUSE.FOR, 3);
+}
 // the black cat at home on the bookcase
 function drawRoam(){
   if (roam.away) return;
@@ -1353,6 +1489,14 @@ function drawCat(b){
   var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, c = b.pink ? PINK : BLACK;
   var held = !b.tumble && cy < shelf, near = clamp(1 - (shelf - cy)/90, 0, 1);
   ctx.save();
+  if (b.mouse){
+    ctx.translate(b.cx, held ? shelf : cy);
+    ctx.scale(b.dir, 1);
+    if (held && !reduce) ctx.rotate(Math.sin(cy * 0.4) * 0.22 * near);
+    mouseBody(reduce ? 0 : Math.sin(cy * 0.12));
+    ctx.restore();
+    return;
+  }
   if (held && b.pink){                     // just a face in a gap
     ctx.globalAlpha = clamp(near + 0.3, 0, 1);
     ctx.translate(b.cx, shelf);
@@ -1454,6 +1598,9 @@ function render(){
   if (G.shake > 0.1 && !reduce) ctx.translate(rnd(-G.shake, G.shake), rnd(-G.shake, G.shake));
 
   drawRoom();
+  if (G.dark > 0){
+    ctx.fillStyle = "rgba(10,13,20," + (G.dark * LAMP.DEPTH) + ")"; ctx.fillRect(-10, -10, W + 20, H + 20);
+  }
 
   ctx.save();
   ctx.translate(0, G.shift);
@@ -1480,6 +1627,7 @@ function render(){
   ctx.globalAlpha = 1;
   ctx.restore();
 
+  drawSlow();
   drawSpider();
   drawBanner();
   drawToast();
@@ -1641,7 +1789,7 @@ addEventListener("resize", function(){ resize(); tiltSync(); });
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
   resize();
-  buildCase(); resetRoam();
+  buildCase(); resetRoam(); resetMouse();
   loadProfiles();
   initLang();
   if (saved && saved.player) player = cleanName(saved.player);
