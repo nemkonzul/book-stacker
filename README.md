@@ -17,11 +17,12 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
 - A black cat roams the bookcase and swats books off the shelves. From 5 points it sometimes falls off too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
 - A pink cat falls each time you first reach another 50 points (50, 100, 150 and so on). Catch it to win back a life you have lost.
-- From 5 points, a mouse sometimes runs along the shelves with the black cat after it, and often falls off. Catch it and everything falls 40% slower for 15 seconds.
+- From 5 points, a mouse sometimes runs along the shelves with the black cat after it, and often falls off. Catch it and everything falls 40% slower for 15 seconds. From level 2 the mouse is white and the slowdown lasts 20 seconds.
+- From level 2, a white cat sometimes falls too. Catch it and it takes the top two books off your stack, but you keep their points.
 - There are three levels. You reach level 2 at 40 points and level 3 at 80, and finish level 3 at 120. After that you can keep playing for a high score. You never drop back a level.
-- From level 2, a white spider sometimes dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top five books and their points, but no life.
+- From level 2, a spider sometimes dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top books and their points, but no life. The brown spider of level 2 takes six books, and the red one with a black cross in level 3 takes eight.
 - From 100 points, the lamp starts to fail and the room dims in slow flickers, which makes the black cat hard to spot. It recovers if you drop back below 100. Players who have reduced motion turned on get a steady dim room instead.
-- Books fall faster and more often as your score rises.
+- Books fall faster and more often as your score rises. From level 2 on, they come 5% less often than they otherwise would.
 
 Tilt steering is off by default. On a phone or tablet, turn it on with the button on the title, pause or end card. iPhones ask for permission first. To change the sensitivity, edit the `TILT` values in `index.html`.
 
@@ -45,7 +46,7 @@ The game works locally, but the leaderboard will say it is not reachable. The Wo
 
 ## Leaderboard
 
-The public leaderboard is a Cloudflare Worker that stores scores in Workers KV. The game shows the top five and posts your best score when a shift ends.
+The public leaderboard is a Cloudflare Worker that stores scores in Workers KV. The game shows the top ten and posts your best score when a shift ends.
 
 The game finds the Worker through this variable in `index.html`:
 
