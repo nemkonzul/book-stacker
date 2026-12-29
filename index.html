@@ -951,7 +951,7 @@ function roamStep(dt){
 // A mouse shows up now and then and the cat chases it round the shelves. In the
 // end it slips into a gap or falls off. Catch it and the books fall slower for a bit.
 var MOUSE = { FROM: 5, REST: [12, 20], RUN: [4, 7], FALLS: 0.75, SPEED: 160, w: 30, h: 16,
-              SLOW: 0.7, FOR: 10 };       // speed while it lasts, and seconds it lasts
+              SLOW: 0.6, FOR: 15 };       // speed while it lasts, and seconds it lasts
 var mouse = {};
 function resetMouse(){ mouse = { on: false, wait: rnd(6, 14), x: 0, y: 0, row: 0, dir: 1, left: 0, turn: 0, falls: false }; }
 function mouseStep(dt){
@@ -1425,7 +1425,7 @@ function mouseBody(sw){
   ctx.strokeStyle = "#e3a3a8"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-10, 3); ctx.quadraticCurveTo(-18, 5 + sw*2, -22, -2 + sw*3); ctx.stroke();
   // dark edge first, then the mouse
-  [["#2a2523", 1.4], ["#d9d4cc", 0]].forEach(function(c){
+  [["#2a2523", 1.4], ["#adb2b8", 0]].forEach(function(c){
     ctx.fillStyle = c[0];
     ctx.beginPath(); ctx.ellipse(-1, 1, 11 + c[1], 6 + c[1], 0, 0, 6.2832); ctx.fill();
     ctx.beginPath(); ctx.ellipse(9, 0, 6.5 + c[1], 4.6 + c[1], 0.25, 0, 6.2832); ctx.fill();
