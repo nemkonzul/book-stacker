@@ -269,7 +269,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! Points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! Points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
     mouse: "Squeak! Slower books",
     lamp: "The lamp is failing\u2026",
@@ -306,7 +306,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! A pontok maradnak", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! A pontok maradnak", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
     mouse: "Cin-cin! Lassabb könyvek",
     lamp: "Pislákol a lámpa\u2026",
@@ -427,6 +427,9 @@ function sfxPurr(){
 function sfxSqueak(){
   tone(1500, 0.09, "sine", 0.09, 2300);
   setTimeout(function(){ tone(1700, 0.12, "sine", 0.08, 2500); }, 110);
+}
+function sfxBark(){
+  [0, 190].forEach(function(d){ setTimeout(function(){ tone(330, 0.11, "square", 0.07, 150); }, d); });
 }
 function sfxZip(up){ tone(up ? 320 : 1100, 0.2, "sine", 0.07, up ? 1100 : 320); }
 function sfxLevel(){ tone(520, 0.1, "sine", 0.08); setTimeout(function(){ tone(700, 0.14, "sine", 0.07); }, 95); }
@@ -777,7 +780,7 @@ function reset(){
   G.spider = null; G.spiderIn = rnd(4, 10);
   G.lampBad = false; G.dark = 0; G.slow = 0; G.whiteIn = rnd(6, 14);
   setLevel(1); G.levelsDone = false; showLevel();
-  buildCase(); resetRoam(); resetMouse();
+  buildCase(); resetRoam(); resetMouse(); resetDog();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
 }
@@ -914,6 +917,7 @@ function roamChase(b){
 }
 function roamStep(dt){
   if (roam.away){                          // it fell off; back in from one end after a while
+    if (dog.on) return;                    // or it was chased off, and waits for the dog to go
     roam.away = Math.max(0, roam.away - dt);
     if (!roam.away){
       var left = Math.random() < 0.5;
@@ -922,6 +926,7 @@ function roamStep(dt){
     }
     return;
   }
+  if (dog.on){ roamFlees(dt); return; }
   var p = roam.prey;
   if (p && (p.dead || p.tumble || p.y + p.h/2 + G.shift >= p.shelfY + 6)){
     roam.prey = p = null; roam.goal = null; roam.rest = 0.35;
@@ -954,6 +959,55 @@ function roamStep(dt){
     else { roam.goal = null; roam.rest = rnd(0.4, 1.8); }
   }
 }
+// From level 2 a brown dog turns up now and then and chases the black cat off the
+// bookcase. Nothing new falls for FOR seconds; what is already in the air still lands.
+var DOG = { LEVEL: 2, EVERY: [35, 55], FOR: 6, CHASE: 1.5, SPEED: 260 };
+var dog = {};
+function resetDog(){ dog = { on: false, wait: rnd(8, 20), t: 0, x: 0, y: 0, row: 0, dir: 1, sit: false }; }
+function dogGuards(){ return dog.on && dog.t < DOG.FOR; }
+function dogStep(dt){
+  var d = dog;
+  if (!d.on){
+    if (G.level < DOG.LEVEL) return;
+    d.wait -= dt;
+    // it needs a cat to chase, and does not cut in on the mouse or the spider
+    if (d.wait > 0 || roam.away || mouse.on || G.spider || !G.lives) return;
+    d.on = true; d.t = 0; d.sit = false; d.wait = rnd(DOG.EVERY[0], DOG.EVERY[1]);
+    d.dir = roam.x > W/2 ? 1 : -1;         // in from the end further from the cat
+    d.x = d.dir > 0 ? -30 : W + 30;
+    d.row = roam.row; d.y = CASE.rows[d.row];
+    roam.prey = null; roam.goal = null; roam.dir = d.dir; roam.moving = true;
+    G.catWaits = false;
+    // black and white cats on their way down take fright as well
+    G.books.forEach(function(b){
+      if (!b.cat || b.pink || b.mouse || b.tumble) return;
+      if (b.y + b.h/2 < b.shelfY - G.shift) b.dead = true; else catRuns(b, -200);
+    });
+    G.toast = { text: t("dog"), t: 2.4 };
+    sfxBark();
+    return;
+  }
+  d.t += dt;
+  d.y += clamp(CASE.rows[d.row] - d.y, -230*dt, 230*dt);
+  if (d.t >= DOG.FOR){                     // off home
+    d.sit = false; d.x += d.dir * DOG.SPEED * dt;
+    if (d.x < -40 || d.x > W + 40) d.on = false;
+    return;
+  }
+  if (d.sit) return;
+  d.x += d.dir * (roam.away ? 130 : DOG.SPEED) * dt;
+  if (roam.away && Math.abs(d.x - W/2) < 60) d.sit = true;     // job done, keeps watch
+  else if (d.dir > 0 ? d.x > ROAM_MAX : d.x < ROAM_MIN){ d.dir = -d.dir; d.row = 1 - d.row; }
+}
+// The cat runs along the shelves ahead of the dog, then off the end.
+function roamFlees(dt){
+  roam.moving = true;
+  roam.y += clamp(CASE.rows[roam.row] - roam.y, -230*dt, 230*dt);
+  roam.x += roam.dir * (DOG.SPEED + 15) * dt;
+  if (roam.dir > 0 ? roam.x < ROAM_MAX : roam.x > ROAM_MIN) return;
+  if (dog.t < DOG.CHASE){ roam.dir = -roam.dir; roam.row = 1 - roam.row; }
+  else if (roam.x < -40 || roam.x > W + 40){ roam.away = 1; roam.moving = false; }
+}
 // A mouse shows up now and then and the cat chases it round the shelves. In the
 // end it slips into a gap or falls off. Catch it and the books fall slower for a bit.
 var MOUSE = { FROM: 5, REST: [12, 20], RUN: [4, 7], FALLS: 0.75, SPEED: 160, w: 30, h: 16,
@@ -963,7 +1017,7 @@ function resetMouse(){ mouse = { on: false, wait: rnd(6, 14), x: 0, y: 0, row: 0
 function mouseStep(dt){
   var m = mouse;
   if (!m.on){
-    if (G.score < MOUSE.FROM || roam.away) return;
+    if (G.score < MOUSE.FROM || roam.away || dog.on) return;
     m.wait -= dt;
     if (m.wait > 0) return;
     m.on = true; m.turn = 0;
@@ -1215,15 +1269,19 @@ function step(dt){
   // falling books
   // everything that falls shares one clock, so slowing it keeps the spacing right
   var fall = dt * pace();
-  G.slow = Math.max(0, G.slow - dt);
+  dogStep(dt);
+  var calm = dogGuards();                 // the dog is keeping the shelves quiet
+  if (!calm) G.slow = Math.max(0, G.slow - dt);
   refillCase(dt);
   roamStep(dt);
   mouseStep(dt);
-  spiderStep(fall);
+  if (!calm) spiderStep(fall);
   lampStep(dt);
-  G.spawnIn -= fall;
-  if (G.level >= WHITE_CAT.LEVEL) G.whiteIn -= fall;
-  if (G.spawnIn <= 0) spawnWave();
+  if (!calm){
+    G.spawnIn -= fall;
+    if (G.level >= WHITE_CAT.LEVEL) G.whiteIn -= fall;
+    if (G.spawnIn <= 0) spawnWave();
+  }
 
   var surf = surface();
   var visBottom = H - G.shift;
@@ -1374,6 +1432,7 @@ function drawRoom(){
   drawCase();
   drawMouse();
   drawRoam();
+  drawDog();
   drawPlate();
 }
 
@@ -1479,6 +1538,38 @@ function drawSlow(){
   if (G.slow <= 0) return;
   ctx.fillStyle = "rgba(16,22,30,.45)"; ctx.fillRect(W/2 - 41, 169, 82, 5);
   ctx.fillStyle = "#fffaf0"; ctx.fillRect(W/2 - 40, 170, 80 * G.slow/G.slowFor, 3);
+}
+function dogBody(sw, sit){
+  ctx.lineCap = ctx.lineJoin = "round";
+  // dark edge first, then the dog
+  [["#2a180c", 1.4], ["#a8692f", 0]].forEach(function(c){
+    var e = c[1];
+    ctx.fillStyle = ctx.strokeStyle = c[0];
+    ctx.lineWidth = 4 + e*2;               // tail
+    ctx.beginPath(); ctx.moveTo(-17, -4); ctx.quadraticCurveTo(-24, -8, -24 + sw*4, -17); ctx.stroke();
+    ctx.lineWidth = 5.5 + e*2;             // legs
+    (sit ? [[-14, 4], [-9, 5], [9, 0], [14, 0]] : [[-14, -sw*8], [-9, sw*8], [9, -sw*8], [14, sw*8]]).forEach(function(l){
+      ctx.beginPath(); ctx.moveTo(l[0], 3); ctx.lineTo(l[0] + l[1], 14); ctx.stroke();
+    });
+    ctx.beginPath(); ctx.ellipse(0, 0, 20 + e, 9 + e, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(19, -11, 9 + e, 0, 6.2832); ctx.fill();
+  });
+  ctx.fillStyle = "#2a180c"; ctx.beginPath(); ctx.ellipse(27, -8, 7.4, 5.4, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#e2b27a"; ctx.beginPath(); ctx.ellipse(27, -8, 6, 4, 0, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#1b1410";
+  ctx.beginPath(); ctx.arc(32, -10, 2.2, 0, 6.2832); ctx.arc(22, -14, 1.6, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#6b3d18"; ctx.strokeStyle = "#2a180c"; ctx.lineWidth = 1.2;   // floppy ear
+  ctx.beginPath(); ctx.ellipse(13, -9 - Math.abs(sw)*2, 4, 8.5, 0.25 + sw*0.2, 0, 6.2832); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = "#c8322f"; ctx.lineWidth = 2.6;                              // collar
+  ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(17, -1); ctx.stroke();
+}
+function drawDog(){
+  if (!dog.on) return;
+  ctx.save();
+  ctx.translate(dog.x, dog.y - 15);
+  ctx.scale(0.9 * dog.dir, 0.9);
+  dogBody(reduce ? 0 : Math.sin(dog.sit ? dog.t*14 : dog.x*0.16) * (dog.sit ? 0.6 : 1), dog.sit);
+  ctx.restore();
 }
 // the black cat at home on the bookcase
 function drawRoam(){
@@ -1823,7 +1914,7 @@ addEventListener("resize", function(){ resize(); tiltSync(); });
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
   resize();
-  buildCase(); resetRoam(); resetMouse();
+  buildCase(); resetRoam(); resetMouse(); resetDog();
   loadProfiles();
   initLang();
   if (saved && saved.player) player = cleanName(saved.player);
