@@ -271,7 +271,7 @@ var TEXT = {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! \u22122 books, points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
-    mouse: "Squeak! Slower books",
+    mouse: "Squeak! Slower books", ant: "Ant! Double points",
     lamp: "The lamp is failing\u2026",
     levelNote: ["Reach 40 points for level 2", "Watch out for the spider", "Reach 120 points to finish", "Now go for the record"],
     soundOn: "Sound on", soundOff: "Sound off",
@@ -308,7 +308,7 @@ var TEXT = {
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! \u22122 könyv, a pont marad", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
-    mouse: "Cin-cin! Lassabb könyvek",
+    mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont",
     lamp: "Pislákol a lámpa\u2026",
     levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a pókkal!", "120 pontnál teljesíted", "Most jöhet a rekord!"],
     soundOn: "Hang be", soundOff: "Hang ki",
@@ -862,6 +862,9 @@ function hasRoom(cx, at){
     return Math.abs(at - arrival(b.y, b.h, b.vy)) >= 0.25 + ease * Math.abs(cx - b.cx)/400;
   });
 }
+// From level 2 an ant rides on some of the books. Those score double.
+var ANT = { LEVEL: 2, CHANCE: 0.15 };
+function points(b){ return (b.heavy ? 3 : 1) * (b.ant ? 2 : 1); }
 // Tries a few slots and speeds; returns false if every one would crowd another book.
 function spawn(){
   var heavy = G.score >= 18 && Math.random() < 0.07;
@@ -886,7 +889,7 @@ function spawn(){
     y: y,
     w: w, h: h, vy: sp, s: slot.s, heavy: heavy,
     rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
-    bands: slot.bands
+    bands: slot.bands, ant: G.level >= ANT.LEVEL && Math.random() < ANT.CHANCE
   });
   roamChase(G.books[G.books.length - 1]);
   return true;
@@ -1174,14 +1177,15 @@ function caught(b){
   // the tower may not wander far from the trolley, or its top would leave the screen
   var slide = dx - clamp(dx, -MAX_OFF, MAX_OFF);
   dx -= slide;
-  G.stack.push({ dx: dx, slide: slide, w: b.w, h: b.h, s: b.s, heavy: b.heavy, bands: b.bands, pop: 1 });
+  G.stack.push({ dx: dx, slide: slide, w: b.w, h: b.h, s: b.s, heavy: b.heavy, ant: b.ant, bands: b.bands, pop: 1 });
   b.dead = true;
   G.caught++;
-  G.score += b.heavy ? 3 : 1;
+  G.score += points(b);
   G.glow = 1;
   if (!reduce) G.shake = Math.min(0.5, (b.heavy ? 7 : 3.2));
   puff(b.cx, surf.y, b.heavy ? 7 : 3, "#8a7f66");
   if (b.heavy) sfxHeavy(); else sfxCatch(G.stack.length);
+  if (b.ant){ G.toast = { text: t("ant"), t: 1.6 }; tone(1320, 0.12, "triangle", 0.08); }
   while (G.score >= G.pinkAt){ G.pinks++; G.pinkAt += PINK_EVERY; }
   var m = Math.floor(G.score / 10);
   if (m > G.milestone && m < t("dewey").length){
@@ -1209,7 +1213,7 @@ function knockOff(count, dir, label, keep){
   var y = CART_TOP - stackH(), lost = 0;
   for (var i = 0; i < count && G.stack.length; i++){
     var k = G.stack.pop(), side = i % 2 ? -dir : dir;
-    if (!keep) lost += k.heavy ? 3 : 1;
+    if (!keep) lost += points(k);
     G.books.push({ cx: cart.cx + k.dx, y: y, w: k.w, h: k.h, s: k.s, heavy: k.heavy, bands: k.bands,
                    rot: 0, vr: side * rnd(3, 7), vx: side * rnd(90, 190), vy: -rnd(120, 260),
                    tumble: true, dead: false });
@@ -1403,6 +1407,7 @@ function drawStack(){
     y -= b.h;
     var x = cart.cx + b.dx - b.w/2 + lean * (i + 1)/n + (b.slide || 0) * b.pop;
     book(x, y, b.w, b.h, b.s, b.bands, b.pop);
+    if (b.ant && i === n - 1) ant(x + b.w/2, y + b.h * b.pop * 0.34, 1);     // until the next book lands on it
   }
   // brass marker on the top volume
   if (G.glow > 0 && G.stack.length){
@@ -1419,12 +1424,24 @@ var wallGrad = null;
 var WALLS = [["#5c7089", "#4c5e74", "#364456"],    // level 1: blue
              ["#cfa646", "#b48c36", "#7f6026"],    // level 2: mustard
              ["#45c4ba", "#2ea8a2", "#1d7274"]];   // level 3: bright teal
-function wall(){
-  if (!wallGrad){
-    wallGrad = ctx.createLinearGradient(0, 0, 0, H);
-    WALLS[G.level - 1].forEach(function(c, i){ wallGrad.addColorStop([0, 0.45, 1][i], c); });
-  }
-  return wallGrad;
+// while the mouse's slowdown lasts, levels 2 and 3 change shade
+var SLOW_WALLS = [null,
+                  ["#a88a45", "#8f7338", "#64502a"],    // level 2: soft mustard
+                  ["#2f938f", "#257b7a", "#1a5457"]];   // level 3: deep teal
+function shade(cols){
+  if (!cols) return null;
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  cols.forEach(function(c, i){ g.addColorStop([0, 0.45, 1][i], c); });
+  return g;
+}
+function drawWall(){
+  if (!wallGrad) wallGrad = { usual: shade(WALLS[G.level - 1]), slow: shade(SLOW_WALLS[G.level - 1]) };
+  ctx.fillStyle = wallGrad.usual; ctx.fillRect(0, 0, W, H);
+  if (G.slow <= 0 || !wallGrad.slow) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, G.slow/0.6);     // fades back as the books pick up speed
+  ctx.fillStyle = wallGrad.slow; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
 }
 function drawRoom(){
   // lamp glow
@@ -1661,7 +1678,11 @@ function drawFalling(b){
     return;
   }
   var t = clamp((cy - shelf)/70, 0, 1);
-  if (t === 1){ book(b.cx - b.w/2, b.y, b.w, b.h, b.s, b.bands, 0); return; }
+  if (t === 1){
+    book(b.cx - b.w/2, b.y, b.w, b.h, b.s, b.bands, 0);
+    if (b.ant) ant(b.cx + (reduce ? 0 : Math.sin(b.y * 0.03) * b.w * 0.2), b.y, 1);
+    return;
+  }
   var len = b.len + (b.w - b.len)*t;
   ctx.save();
   ctx.translate(b.cx, cy);
@@ -1670,6 +1691,33 @@ function drawFalling(b){
   ctx.rotate(-Math.PI/2);
   ctx.globalAlpha = 1 - t;
   spine(0, 0, b.h, len, b.s, b.bands);
+  ctx.restore();
+  if (b.ant) ant(b.cx, b.y, t);            // climbs on as the book turns flat
+}
+// an ant standing at x on a surface at y, facing right; k is its size
+function ant(x, y, k){
+  var sw = reduce ? 0 : Math.sin(y * 0.35) * 1.8;
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(k, k);
+  ctx.lineCap = "round";
+  // pale edge first, so it stands out on every wall
+  [["#fff3dc", 1.3], ["#7a1f12", 0]].forEach(function(c){
+    var e = c[1];
+    ctx.strokeStyle = ctx.fillStyle = c[0];
+    ctx.lineWidth = 1.5 + e*2;
+    ctx.beginPath();
+    [[-3, -7 - sw], [0, sw], [3, 7 - sw]].forEach(function(l){
+      ctx.moveTo(l[0], -7); ctx.lineTo((l[0] + l[1])/2 + (l[1] < 0 ? -1 : 1), -5); ctx.lineTo(l[1], -1);
+    });
+    ctx.moveTo(9, -10); ctx.quadraticCurveTo(10, -15, 14, -15 + sw*0.5);
+    ctx.moveTo(8, -10); ctx.quadraticCurveTo(8, -16, 11, -17 - sw*0.5);
+    ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(-8, -8.5, 5.6 + e, 4.2 + e, 0.15, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -7.5, 3.8 + e, 2.7 + e, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.arc(7.5, -9, 3.5 + e, 0, 6.2832); ctx.fill();
+  });
+  ctx.fillStyle = "#fff3dc";
+  ctx.beginPath(); ctx.arc(8.8, -9.8, 1, 0, 6.2832); ctx.fill();
   ctx.restore();
 }
 
@@ -1721,7 +1769,7 @@ function drawToast(){
 
 function render(){
   ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = wall(); ctx.fillRect(0, 0, W, H);
+  drawWall();
 
   ctx.save();
   if (G.shake > 0.1 && !reduce) ctx.translate(rnd(-G.shake, G.shake), rnd(-G.shake, G.shake));
@@ -1935,7 +1983,7 @@ function start(saved){
     G.levelsDone = G.score >= LEVELS[LEVELS.length - 1];
     G.pinkAt = (Math.floor(G.score / PINK_EVERY) + 1) * PINK_EVERY;
     G.stack = saved.stack.map(function(r){
-      return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, pop: 0 };
+      return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, ant: !!r[6], pop: 0 };
     });
     G.shift = Math.max(0, SCROLL_AT - (CART_TOP - stackH()));
     G.phase = "paused"; show(cardPause);
@@ -1949,7 +1997,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot){
       best: G.best, score: G.score, lives: G.lives, player: player,
       phase: G.phase === "play" ? "play" : "idle",
       stack: G.stack.slice(0, 120).map(function(b){
-        return [Math.round(b.dx*10)/10, Math.round(b.w), Math.round(b.h), SPINES.indexOf(b.s), b.heavy ? 1 : 0, b.bands];
+        return [Math.round(b.dx*10)/10, Math.round(b.w), Math.round(b.h), SPINES.indexOf(b.s), b.heavy ? 1 : 0, b.bands, b.ant ? 1 : 0];
       })
     };
   });
