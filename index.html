@@ -269,7 +269,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! Points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", spider: "Spider!",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! Points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
     mouse: "Squeak! Slower books",
     lamp: "The lamp is failing\u2026",
@@ -306,7 +306,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! A pontok maradnak", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", spider: "Pók!",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! A pontok maradnak", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
     mouse: "Cin-cin! Lassabb könyvek",
     lamp: "Pislákol a lámpa\u2026",
@@ -1135,9 +1135,12 @@ function caught(b){
   hudSync();
 }
 function caughtPink(b){
-  var won = G.lives < 3;
+  // with all lives in hand, it saves a book that was missed but has not landed yet
+  var won = G.lives < 3, top = surface().y;
+  var missed = won ? null : G.books.filter(function(o){ return !o.cat && !o.tumble && !o.dead && !o.saved && o.y + o.h >= top; })[0];
   if (won) G.lives++;
-  G.toast = { text: t(won ? "pinkLife" : "pinkFull"), t: 2 };
+  if (missed) missed.saved = true;
+  G.toast = { text: t(won ? "pinkLife" : missed ? "pinkSave" : "pinkFull"), t: 2 };
   puff(b.cx, b.y + b.h, 8, "#f3a6bf");
   sfxPurr();
   catRuns(b, -330);
@@ -1173,12 +1176,19 @@ function dropped(b, side){
   if (G.phase !== "play") { b.dead = true; return; }
   if (side){ b.tumble = true; b.vr = side * rnd(4, 8); b.vx = side * rnd(60, 150); b.vy *= 0.6; }
   else { b.dead = true; puff(b.cx, FLOOR, 12); }
-  G.lives--;
+  if (b.saved) return;
+  if (G.lives === 1 && pinkComing()) G.toast = { text: t("lastChance"), t: 2.5 };
+  G.lives = Math.max(0, G.lives - 1);
   G.flash = 1;
   if (!reduce) G.shake = 7;
   sfxMiss();
   hudSync();
-  if (G.lives <= 0) over();
+  if (!G.lives && !pinkComing()) over();
+}
+// A pink cat still above the stack keeps the game open after the last life is gone.
+function pinkComing(){
+  var top = surface().y;
+  return G.books.some(function(b){ return b.pink && !b.tumble && !b.dead && b.y + b.h < top; });
 }
 
 /* ---------------- update ---------------- */
@@ -1220,6 +1230,7 @@ function step(dt){
   var deathY = Math.min(FLOOR + 4, visBottom + 30);
 
   for (var i = 0; i < G.books.length; i++){
+    if (G.phase !== "play") break;          // the last life just went: nothing more counts
     var b = G.books[i];
     var prevBottom = b.y + b.h;
     b.y += b.vy * (b.tumble ? dt : fall);
@@ -1247,6 +1258,7 @@ function step(dt){
     }
     else if (bottom >= deathY){ dropped(b, 0); }
   }
+  if (G.phase === "play" && !G.lives && !pinkComing()) over();    // the last chance has gone by
   for (var j = G.books.length - 1; j >= 0; j--) if (G.books[j].dead) G.books.splice(j, 1);
 
   // camera

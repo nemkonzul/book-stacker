@@ -16,7 +16,7 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 - A book must land on the top of the stack, or on the trolley if the stack is empty. One that only clips the edge falls off and counts as a drop.
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
 - A black cat roams the bookcase and swats books off the shelves. From 5 points it sometimes falls off too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
-- A pink cat falls each time you first reach another 50 points (50, 100, 150 and so on). Catch it to win back a life you have lost.
+- A pink cat falls each time you first reach another 50 points (50, 100, 150 and so on). Catch it to win back a life you have lost. If you still have all three, it saves a book you have missed that is still on its way down. If your last life goes while a pink cat is still falling, the game waits: catch it and you play on.
 - From 5 points, a mouse sometimes runs along the shelves with the black cat after it, and often falls off. Catch it and everything falls 40% slower for 15 seconds. From level 2 the mouse is white and the slowdown lasts 20 seconds.
 - From level 2, a white cat sometimes falls too. Catch it and it takes the top two books off your stack, but you keep their points.
 - There are three levels. You reach level 2 at 40 points and level 3 at 80, and finish level 3 at 120. After that you can keep playing for a high score. You never drop back a level.
