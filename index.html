@@ -269,7 +269,7 @@ var LANG = "en";
 var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
-    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! Points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
+    livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! \u22122 books, points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
     mouse: "Squeak! Slower books",
     lamp: "The lamp is failing\u2026",
@@ -306,7 +306,7 @@ var TEXT = {
     pauseText: "A kocsi félreállítva, most semmi sem esik.", resume: "Folytatás",
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
-    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! A pontok maradnak", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
+    livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! \u22122 könyv, a pont marad", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
     mouse: "Cin-cin! Lassabb könyvek",
     lamp: "Pislákol a lámpa\u2026",
@@ -847,6 +847,9 @@ function refillCase(dt){
 }
 
 /* ---------------- spawning ---------------- */
+// Typical falling speed. It climbs with the score; EASE scales it by level.
+var EASE = [1, 1, 0.95];
+function fallSpeed(){ return Math.min(400, 118 + G.score * 2.5) * EASE[G.level - 1]; }
 // Seconds until a book falling at speed vy is level with the top of the stack.
 function arrival(y, h, vy){ return (surface().y - y - h)/vy; }
 // Keeps books from reaching the stack together: always a quarter second apart,
@@ -863,7 +866,7 @@ function hasRoom(cx, at){
 function spawn(){
   var heavy = G.score >= 18 && Math.random() < 0.07;
   var w = heavy ? 126 : rnd(52, 98);
-  var base = Math.min(400, 118 + G.score * 2.5);
+  var base = fallSpeed();
   var slot, h, cx, y, sp, ok = false;
   for (var i = 0; i < 12 && !ok; i++){
     slot = takeSlot(w, heavy);
@@ -968,10 +971,11 @@ function dogGuards(){ return dog.on && dog.t < DOG.FOR; }
 function dogStep(dt){
   var d = dog;
   if (!d.on){
-    if (G.level < DOG.LEVEL) return;
+    if (G.level < DOG.LEVEL || G.slow > 0) return;   // never during the mouse's slowdown
     d.wait -= dt;
     // it needs a cat to chase, and does not cut in on the mouse or the spider
     if (d.wait > 0 || roam.away || mouse.on || G.spider || !G.lives) return;
+    if (G.books.some(function(b){ return b.mouse && !b.tumble; })) return;
     d.on = true; d.t = 0; d.sit = false; d.wait = rnd(DOG.EVERY[0], DOG.EVERY[1]);
     d.dir = roam.x > W/2 ? 1 : -1;         // in from the end further from the cat
     d.x = d.dir > 0 ? -30 : W + 30;
@@ -1044,7 +1048,7 @@ function mouseStep(dt){
 function mouseFalls(){
   var m = mouse;
   if (m.x < 60 || m.x > W - 60 || m.y !== CASE.rows[m.row]) return false;
-  var base = Math.min(400, 118 + G.score * 2.5);
+  var base = fallSpeed();
   for (var i = 0; i < 8; i++){
     var sp = base * rnd(0.8, 1.05), y = -G.shift - MOUSE.h - rnd(10, 70);
     if (!hasRoom(m.x, arrival(y, MOUSE.h, sp))) continue;
@@ -1069,7 +1073,7 @@ function spawnCat(kind){
   if (!gap && (roam.away || roam.prey || roam.x < 60 || roam.x > W - 60 || roam.y !== CASE.rows[roam.row])) return false;
   var fits = slots.filter(function(s){ return s.cx >= 60 && s.cx <= W - 60; });
   var gaps = fits.filter(function(s){ return s.empty; });
-  var base = Math.min(400, 118 + G.score * 2.5);
+  var base = fallSpeed();
   for (var i = 0; i < 12; i++){
     var slot = gap ? pick(gaps.length && i < 8 ? gaps : fits) : null;
     var cx = gap ? slot.cx : roam.x, sp = base * (gap ? rnd(0.75, 0.95) : rnd(1.0, 1.2));
@@ -1271,7 +1275,7 @@ function step(dt){
   var fall = dt * pace();
   dogStep(dt);
   var calm = dogGuards();                 // the dog is keeping the shelves quiet
-  if (!calm) G.slow = Math.max(0, G.slow - dt);
+  G.slow = Math.max(0, G.slow - dt);
   refillCase(dt);
   roamStep(dt);
   mouseStep(dt);
