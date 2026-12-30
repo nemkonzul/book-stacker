@@ -43,7 +43,7 @@ Player names, personal bests and the sound setting are saved in your browser.
 | Black cat | Roams the bookcase, swats books off the shelves and sometimes falls off itself. Catch it and it knocks the top three books off your stack, and you lose their points. |
 | White cat | Catch it and it takes the top two books off your stack, but you keep their points. |
 | Spider | Dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top books and their points: six for the brown spider, eight for the red one with a black cross. |
-| Bat | Swoops past and mixes up the top 12 books of your stack: they swap places and end up crooked. You lose no points, and you can't dodge it. |
+| Bat | Flies across under the bookcase and makes falling books swap places in mid-air, so they come down somewhere else than you expected. Everything in the air then freezes for a second, which gives you time to react. It never touches your stack. |
 
 None of the troublemakers costs you a life. Dodge a falling cat and nothing happens.
 

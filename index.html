@@ -271,7 +271,7 @@ var TEXT = {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! \u22122 books, points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
     levelWord: "Level", level: "Level {n}",
-    mouse: "Squeak! Slower books", ant: "Ant! Double points", silver: "Silver book! 3 points", gold: "Golden book! 5 points", butterfly: "Butterfly! Straight as a ruler", bat: "Bat! All mixed up",
+    mouse: "Squeak! Slower books", ant: "Ant! Double points", silver: "Silver book! 3 points", gold: "Golden book! 5 points", butterfly: "Butterfly! Straight as a ruler", bat: "Bat! Books swapped",
     lamp: "The lamp is failing\u2026",
     levelNote: ["Reach 40 points for level 2", "Watch out for the spider", "Reach 120 points for level 4", "Reach 150 points to win"],
     soundOn: "Sound on", soundOff: "Sound off",
@@ -309,7 +309,7 @@ var TEXT = {
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! \u22122 könyv, a pont marad", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
     levelWord: "Szint", level: "{n}. szint",
-    mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont", silver: "Ezüstkönyv! 3 pont", gold: "Aranykönyv! 5 pont", butterfly: "Pillangó! Nyílegyenes a torony", bat: "Denevér! Minden összekeveredett",
+    mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont", silver: "Ezüstkönyv! 3 pont", gold: "Aranykönyv! 5 pont", butterfly: "Pillangó! Nyílegyenes a torony", bat: "Denevér! Helyet cseréltek a könyvek",
     lamp: "Pislákol a lámpa\u2026",
     levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a pókkal!", "120 ponttól jön a 4. szint", "150 pontnál nyersz!"],
     soundOn: "Hang be", soundOff: "Hang ki",
@@ -364,7 +364,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, won: false, slow: 0, slowFor: 1, whiteIn: 10, lampBad: false, lampT: 0, dark: 0, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, won: false, slow: 0, slowFor: 1, freeze: 0, whiteIn: 10, lampBad: false, lampT: 0, dark: 0, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -780,7 +780,7 @@ function reset(){
   G.shift = 0; G.shake = 0; G.flash = 0; G.glow = 0; G.toast = null;
   G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
   G.spider = null; G.spiderIn = rnd(4, 10);
-  G.lampBad = false; G.dark = 0; G.slow = 0; G.whiteIn = rnd(6, 14);
+  G.lampBad = false; G.dark = 0; G.slow = 0; G.freeze = 0; G.whiteIn = rnd(6, 14);
   setLevel(1); G.won = false; showLevel();
   buildCase(); resetRoam(); resetMouse(); resetDog(); resetButterfly(); resetBat();
   cart.cx = W/2; cart.vx = 0;
@@ -1133,7 +1133,7 @@ function spiderStep(dt){
   if (!p){
     if (G.level < SPIDER.LEVEL) return;
     G.spiderIn -= dt;
-    if (G.spiderIn <= 0){ G.spiderIn = 0.1; spiderTry(); }   // keep trying until the way is clear
+    if (G.spiderIn <= 0 && !bat.on){ G.spiderIn = 0.1; spiderTry(); }   // keep trying until the way is clear
     return;
   }
   var was = p.t, home = CASE.bottom + 24;
@@ -1207,62 +1207,64 @@ function caughtButterfly(){
 function glideStep(dt){
   var k = Math.pow(0.002, dt);
   G.stack.forEach(function(b){
-    if (b.hop) b.hop = Math.abs(b.hop) < 0.5 ? 0 : b.hop * k;     // up or down, only for show
     if (b.to === undefined) return;
     b.dx = b.to + (b.dx - b.to) * k;
     if (Math.abs(b.dx - b.to) < 0.3){ b.dx = b.to; b.to = undefined; }
   });
 }
-// From FROM points a bat now and then swoops past the tower and mixes up its top BOOKS books:
-// they swap places and end up crooked. No points or lives are lost. The seconds it takes
-// to fly in are the warning.
-var BAT = { FROM: 70, FIRST: [6, 12], EVERY: [30, 45], CROSS: 2.4, BOOKS: 12 };
+// From FROM points a bat now and then flies across under the bookcase and makes falling
+// books trade places: each glides over to where the other was coming down. They keep their
+// height and speed, so they still land one after the other. Everything in the air hangs
+// still while they glide (GLIDE seconds) and for FREEZE seconds more, so there is time to
+// react. AGAIN seconds later at the earliest it may do it again, never to the same book.
+var BAT = { FROM: 60, FIRST: [6, 12], EVERY: [30, 45], CROSS: 3.6, AGAIN: 0.8, GLIDE: 0.3, FREEZE: 1 };
 var bat = {};
-function resetBat(){ bat = { on: false, wait: rnd(BAT.FIRST[0], BAT.FIRST[1]), t: 0, x: 0, y: 0, dir: 1, done: false }; }
+function resetBat(){ bat = { on: false, wait: rnd(BAT.FIRST[0], BAT.FIRST[1]), t: 0, x: 0, y: 0, dir: 1, rest: 0, passes: 0, swapped: false }; }
 function batStep(dt){
-  var m = bat;
+  var m = bat, k = Math.pow(0.0005, dt);
+  G.books.forEach(function(b){             // swapped books on their way across
+    if (b.goal === undefined || b.tumble) return;
+    b.cx = b.goal + (b.cx - b.goal) * k;
+  });
   if (!m.on){
     if (G.score < BAT.FROM) return;
     m.wait -= dt;
-    // one visitor at a time, and it needs something to mix
-    if (m.wait > 0 || G.spider || dog.on || butterfly.on || !G.lives || G.stack.length < 4) return;
-    m.on = true; m.t = 0; m.done = false;
+    // one visitor at a time
+    if (m.wait > 0 || G.spider || dog.on || butterfly.on || !G.lives) return;
+    m.on = true; m.t = 0; m.passes = 1; m.swapped = false; m.rest = 0.5;    // seen for a moment before it does anything
     m.dir = cart.cx > W/2 ? 1 : -1;        // in from the end further from the trolley
   }
-  m.t += dt;
-  var s = surface(), k = m.t/BAT.CROSS, home = CASE.bottom + 40, off;
-  m.x = W/2 + m.dir * (W/2 + 34) * (2*k - 1);
-  off = (m.x - s.cx)/120;
-  m.y = home + (s.y + G.shift - 26 - home) * Math.exp(-off*off) + (reduce ? 0 : Math.sin(m.t*9)*4);
-  if (!m.done && ((m.x - s.cx)*m.dir >= 0 || k >= 1)){
-    // not while a book is about to land, unless the bat is leaving
-    var soon = G.books.some(function(b){
-      var at = arrival(b.y, b.h, b.vy);
-      return !b.tumble && !b.cat && at > 0 && at < 0.3;
-    });
-    if (!soon || k >= 1){ m.done = true; mixUp(); }
-  }
-  if (k >= 1){ m.on = false; m.wait = rnd(BAT.EVERY[0], BAT.EVERY[1]); }
+  m.t += dt; m.rest -= dt;
+  var c = m.t/BAT.CROSS;
+  m.x = W/2 + m.dir * (W/2 + 34) * (2*c - 1);
+  m.y = CASE.bottom + 115 + Math.sin(c * 9.42) * 25 + (reduce ? 0 : Math.sin(m.t*9)*4);
+  if (m.rest <= 0 && swapBooks()){ m.rest = BAT.AGAIN + G.freeze; m.swapped = true; }
+  if (c < 1) return;
+  // no luck with the books on the way: turn round and try again, up to twice
+  if (!m.swapped && m.passes < 3){ m.passes++; m.t = 0; m.dir = -m.dir; }
+  else { m.on = false; m.wait = rnd(BAT.EVERY[0], BAT.EVERY[1]); }
 }
-function mixUp(){
-  var from = Math.max(0, G.stack.length - BAT.BOOKS), top = G.stack.splice(from), y = 0, i, j, b;
-  top.forEach(function(b){ b.was = y; y += b.h; });
-  var last = top[top.length - 1];
-  for (i = top.length - 1; i > 0; i--){ j = (Math.random()*(i + 1)) | 0; b = top[i]; top[i] = top[j]; top[j] = b; }
-  // the top book always changes, as that is the one that matters
-  if (top.length > 1 && top[top.length - 1] === last){ top[top.length - 1] = top[0]; top[0] = last; }
-  var under = from ? G.stack[from - 1] : null, x = under ? under.to === undefined ? under.dx : under.to : 0, w = under ? under.w : cart.w;
-  y = 0;
-  top.forEach(function(b){
-    b.hop = y - b.was;                     // drawn where it was, then settles
-    y += b.h;
-    b.to = x = clamp(x + pick([-1, 1]) * rnd(0.1, 0.32) * Math.min(w, b.w), -MAX_OFF, MAX_OFF);
-    w = b.w;
-    G.stack.push(b);
+// Swaps the first two falling books that are far enough apart to notice, and only if the
+// trolley still has time to get under both.
+function swapBooks(){
+  var s = surface();
+  function inTime(b, x){ return Math.abs(x - s.cx) < 40 + 400 * (arrival(b.y, b.h, b.vy) + BAT.FREEZE - 0.2); }
+  function spot(b, x){ return clamp(x, 26 + b.w/2, W - 26 - b.w/2); }
+  var air = G.books.filter(function(b){    // off the shelf, and not about to land
+    return !b.cat && !b.tumble && !b.dead && b.goal === undefined &&
+           b.y + b.h/2 > b.shelfY - G.shift + 20 && arrival(b.y, b.h, b.vy) > 0.1;
   });
-  G.toast = { text: t("bat"), t: 2 };
-  if (!reduce) G.shake = 4;
-  [1500, 1900, 1400].forEach(function(q, i){ setTimeout(function(){ tone(q, 0.06, "sine", 0.06, q * 1.3); }, i*80); });
+  for (var i = 0; i < air.length; i++) for (var j = i + 1; j < air.length; j++){
+    var a = air[i], b = air[j], ax = spot(a, b.cx), bx = spot(b, a.cx);
+    if (Math.abs(a.cx - b.cx) < 60 || !inTime(a, ax) || !inTime(b, bx)) continue;
+    a.goal = ax; b.goal = bx;
+    G.freeze = BAT.GLIDE + BAT.FREEZE;
+    [a, b].forEach(function(o){ puff(o.cx, o.y + o.h/2, 5, "#cdbdf0"); });
+    G.toast = { text: t("bat"), t: 1.8 };
+    [1500, 1900, 1400].forEach(function(q, n){ setTimeout(function(){ tone(q, 0.06, "sine", 0.06, q * 1.3); }, n*80); });
+    return true;
+  }
+  return false;
 }
 var OFTEN = [1, 0.95, 0.95, 0.95];                    // how often books fall in each level
 // While a pink cat is in the air, one book fewer falls at a time than usual at this score.
@@ -1412,7 +1414,8 @@ function step(dt){
 
   // falling books
   // everything that falls shares one clock, so slowing it keeps the spacing right
-  var fall = dt * pace();
+  var fall = G.freeze > 0 ? 0 : dt * pace();
+  G.freeze = Math.max(0, G.freeze - dt);
   dogStep(dt);
   var calm = dogGuards();                 // the dog is keeping the shelves quiet
   G.slow = Math.max(0, G.slow - dt);
@@ -1562,7 +1565,7 @@ function drawStack(){
     var b = G.stack[i];
     y -= b.h;
     var x = cart.cx + b.dx - b.w/2 + lean * (i + 1)/n + (b.slide || 0) * b.pop;
-    book(x, y + (b.hop || 0), b.w, b.h, b.s, b.bands, b.pop);
+    book(x, y, b.w, b.h, b.s, b.bands, b.pop);
     if (b.ant && i === n - 1) ant(x + b.w/2, y + b.h * b.pop * 0.34, 1);     // until the next book lands on it
   }
   // brass marker on the top volume
