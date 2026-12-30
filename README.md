@@ -15,23 +15,37 @@ A small arcade game for the browser. Books work loose from a bookcase at the top
 
 - A book must land on the top of the stack, or on the trolley if the stack is empty. One that only clips the edge falls off and counts as a drop.
 - Each book is worth 1 point. Once you reach 18 points, large heavy books also appear, worth 3 points each.
-- From level 2, an ant rides on some of the books. Catch one of those and it scores double: 2 points, or 6 for a heavy book.
 - From 100 points, a silver book falls now and then, worth 3 points. From 120, golden books fall too, worth 5.
-- A black cat roams the bookcase and swats books off the shelves. From 5 points it sometimes falls off too. Catch it and it knocks the top three books off your stack, and you lose their points. Dodge it and nothing happens. Either way, you don't lose a life.
-- A pink cat falls each time you first reach another 50 points (50 and 100). Catch it to win back a life you have lost. If you still have all three, it saves a book you have missed that is still on its way down. If your last life goes while a pink cat is still falling, the game waits: catch it and you play on. While a pink cat is in the air, one book fewer than usual falls at a time.
-- From 5 points, a mouse sometimes runs along the shelves with the black cat after it, and often falls off. Catch it and everything falls 40% slower for 15 seconds. From level 2 the mouse is white and the slowdown lasts 20 seconds, and the wall changes shade while it does: soft mustard in level 2, deep teal in level 3, dusty lilac in level 4.
-- From level 2, a white cat sometimes falls too. Catch it and it takes the top two books off your stack, but you keep their points.
-- From level 2, a brown dog turns up now and then and chases the black cat off the bookcase. For 6 seconds no new books, cats or spiders come down. Books already falling still have to be caught. The dog stays away while the mouse's slowdown is running.
 - There are four levels. You reach level 2 at 40 points, level 3 at 80 and level 4 at 120. Reach 150 and you win: the game ends there, so 150 is the highest score. You never drop back a level.
-- From level 2, a spider sometimes dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top books and their points, but no life. The brown spider of level 2 takes six books, and the red one with a black cross from level 3 takes eight.
-- From 70 points, a bat now and then swoops past and mixes up the top 12 books of your stack: they swap places and end up crooked. You lose no points or lives.
-- From 100 points, a butterfly sometimes flutters across just above your stack and is gone after 8 seconds. Touch it with the top of your stack and every book slides back over the middle of the trolley.
 - From 100 points, the lamp starts to fail and the room dims in slow flickers, which makes the black cat hard to spot. It recovers if you drop back below 100. Players who have reduced motion turned on get a steady dim room instead.
 - Books fall faster and more often as your score rises. From level 2 on, they come 5% less often than they otherwise would. From level 3 everything also falls 5% slower.
 
 Tilt steering is off by default. On a phone or tablet, turn it on with the button on the title, pause or end card. iPhones ask for permission first. To change the sensitivity, edit the `TILT` values in `index.html`.
 
 Player names, personal bests and the sound setting are saved in your browser.
+
+## Characters
+
+**Helpers**
+
+| Character | What it does |
+|-----------|--------------|
+| Pink cat | Catch it to win back a life. If you still have all three, it saves a book you have missed that is still on its way down. While it is in the air, one book fewer than usual falls at a time. If your last life goes while it is still falling, the game waits: catch it and you play on. |
+| Mouse | Runs along the shelves with the black cat after it, and often falls off. Catch it and everything falls 40% slower for a while: 10 seconds for a grey mouse, 15 for a white one. |
+| Ant | Rides on a book. Catch that book and it scores double: 2 points, or 6 for a heavy one. |
+| Brown dog | Chases the black cat off the bookcase. For 6 seconds no new books, cats or spiders come down, but books already falling still have to be caught. |
+| Butterfly | Flutters across just above your stack for 8 seconds. Touch it with the top of your stack and every book slides back over the middle of the trolley. |
+
+**Troublemakers**
+
+| Character | What it does |
+|-----------|--------------|
+| Black cat | Roams the bookcase, swats books off the shelves and sometimes falls off itself. Catch it and it knocks the top three books off your stack, and you lose their points. |
+| White cat | Catch it and it takes the top two books off your stack, but you keep their points. |
+| Spider | Dangles under the bookcase, then plunges on its thread and springs back. If it touches your stack, you lose the top books and their points: six for the brown spider, eight for the red one with a black cross. |
+| Bat | Swoops past and mixes up the top 12 books of your stack: they swap places and end up crooked. You lose no points, and you can't dodge it. |
+
+None of the troublemakers costs you a life. Dodge a falling cat and nothing happens.
 
 ## Language
 
