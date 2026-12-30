@@ -271,7 +271,7 @@ var TEXT = {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! \u22122 books, points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
     levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
-    mouse: "Squeak! Slower books", ant: "Ant! Double points",
+    mouse: "Squeak! Slower books", ant: "Ant! Double points", silver: "Silver book! 3 points", gold: "Golden book! 5 points", butterfly: "Butterfly! Straight as a ruler", bat: "Bat! All mixed up",
     lamp: "The lamp is failing\u2026",
     levelNote: ["Reach 40 points for level 2", "Watch out for the spider", "Reach 120 points to finish", "Now go for the record"],
     soundOn: "Sound on", soundOff: "Sound off",
@@ -308,7 +308,7 @@ var TEXT = {
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! \u22122 könyv, a pont marad", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
     levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
-    mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont",
+    mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont", silver: "Ezüstkönyv! 3 pont", gold: "Aranykönyv! 5 pont", butterfly: "Pillangó! Nyílegyenes a torony", bat: "Denevér! Minden összekeveredett",
     lamp: "Pislákol a lámpa\u2026",
     levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a pókkal!", "120 pontnál teljesíted", "Most jöhet a rekord!"],
     soundOn: "Hang be", soundOff: "Hang ki",
@@ -780,7 +780,7 @@ function reset(){
   G.spider = null; G.spiderIn = rnd(4, 10);
   G.lampBad = false; G.dark = 0; G.slow = 0; G.whiteIn = rnd(6, 14);
   setLevel(1); G.levelsDone = false; showLevel();
-  buildCase(); resetRoam(); resetMouse(); resetDog();
+  buildCase(); resetRoam(); resetMouse(); resetDog(); resetButterfly(); resetBat();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
 }
@@ -864,10 +864,25 @@ function hasRoom(cx, at){
 }
 // From level 2 an ant rides on some of the books. Those score double.
 var ANT = { LEVEL: 2, CHANCE: 0.15 };
-function points(b){ return (b.heavy ? 3 : 1) * (b.ant ? 2 : 1); }
+// Precious books. They are never heavy and never carry an ant, so they are always worth
+// exactly this much. Each kind starts to fall once the score reaches its FROM.
+var METALS = {
+  silver: { FROM: 100, CHANCE: 0.06, POINTS: 3, s: {c:"#cdd4dc", d:"#7f8a96"} },
+  gold:   { FROM: 120, CHANCE: 0.04, POINTS: 5, s: {c:"#ffcf3f", d:"#b07c10"} }
+};
+function pickMetal(){
+  var r = Math.random();
+  for (var k in METALS){
+    if (G.score < METALS[k].FROM) continue;
+    if (r < METALS[k].CHANCE) return k;
+    r -= METALS[k].CHANCE;
+  }
+  return null;
+}
+function points(b){ return b.metal ? METALS[b.metal].POINTS : (b.heavy ? 3 : 1) * (b.ant ? 2 : 1); }
 // Tries a few slots and speeds; returns false if every one would crowd another book.
 function spawn(){
-  var heavy = G.score >= 18 && Math.random() < 0.07;
+  var metal = pickMetal(), heavy = !metal && G.score >= 18 && Math.random() < 0.07;
   var w = heavy ? 126 : rnd(52, 98);
   var base = fallSpeed();
   var slot, h, cx, y, sp, ok = false;
@@ -887,9 +902,9 @@ function spawn(){
   G.books.push({
     cx: cx, len: slot.len, shelfY: slot.floorY - slot.len/2,
     y: y,
-    w: w, h: h, vy: sp, s: slot.s, heavy: heavy,
+    w: w, h: h, vy: sp, s: metal ? METALS[metal].s : slot.s, heavy: heavy, metal: metal,
     rot: 0, vr: 0, vx: 0, tumble: false, dead: false,
-    bands: slot.bands, ant: G.level >= ANT.LEVEL && Math.random() < ANT.CHANCE
+    bands: slot.bands, ant: !metal && G.level >= ANT.LEVEL && Math.random() < ANT.CHANCE
   });
   roamChase(G.books[G.books.length - 1]);
   return true;
@@ -1094,7 +1109,7 @@ function spawnCat(kind){
 // A spider on a thread, brown in level 2 and red with a black cross in level 3. It dangles under the bookcase as a warning, plunges
 // to the top of the stack and springs back. Touching it costs KNOCKS books, by level.
 // The timings are seconds since it appeared.
-var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: [0, 6, 8], PLUNGE: 0.95, DOWN: 1.32, BACK: 1.5, GONE: 1.80, r: 11 };
+var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: [0, 6, 8], PLUNGE: 0.95, DOWN: 1.28, BACK: 1.46, GONE: 1.76, r: 11 };
 // Would a book landing at cx in "at" seconds force the player under the spider?
 function spiderClash(cx, at, t){
   return Math.abs(cx - (G.spider ? G.spider.x : 0)) < 120 && at > SPIDER.PLUNGE - 0.35 - t && at < SPIDER.GONE + 0.35 - t;
@@ -1146,17 +1161,121 @@ function spiderHit(p){
   knockOff(SPIDER.KNOCKS[G.level - 1], p.x < cart.cx ? 1 : -1, "spider");
   sfxMiss();
 }
+// From FROM points a butterfly now and then flutters across, just above the stack, and is
+// gone after STAY seconds. Touch it with the top of the stack and every book slides
+// back over the middle of the trolley.
+var BUTTERFLY = { FROM: 100, FIRST: [4, 9], EVERY: [25, 40], STAY: 8, r: 13 };
+var butterfly = {};
+function resetButterfly(){ butterfly = { on: false, wait: rnd(BUTTERFLY.FIRST[0], BUTTERFLY.FIRST[1]), t: 0, x: 0, y: 0, top: 0, dir: 1 }; }
+function butterflyStep(dt){
+  var f = butterfly, top = surface().y + G.shift;        // on the screen, like the spider
+  if (!f.on){
+    if (G.score < BUTTERFLY.FROM) return;
+    f.wait -= dt;
+    if (f.wait > 0 || bat.on) return;
+    f.on = true; f.t = 0; f.top = top;
+    f.dir = cart.cx > W/2 ? 1 : -1;                      // in from the end further from the trolley
+  }
+  f.t += dt;
+  f.top += (top - f.top) * Math.min(1, dt * 6);
+  var k = f.t/BUTTERFLY.STAY, far = W/2 + 24;
+  f.x = W/2 + f.dir * far * (2*k - 1);
+  f.y = f.top - 22 + (reduce ? 8 : Math.sin(f.t * 3) * 16);
+  if (k >= 1){ f.on = false; f.wait = rnd(BUTTERFLY.EVERY[0], BUTTERFLY.EVERY[1]); return; }
+  var s = surface();
+  if (f.x > 12 && f.x < W - 12 && Math.abs(f.x - s.cx) < s.w/2 + BUTTERFLY.r - 3 && f.y + BUTTERFLY.r + 5 >= top) caughtButterfly();
+}
+function caughtButterfly(){
+  var f = butterfly;
+  f.on = false; f.wait = rnd(BUTTERFLY.EVERY[0], BUTTERFLY.EVERY[1]);
+  G.stack.forEach(function(b){ b.to = 0; });
+  G.toast = { text: t("butterfly"), t: 2 };
+  G.glow = 1;
+  puff(f.x, f.y - G.shift, 10, "#ffb347");
+  [784, 988, 1175, 1568].forEach(function(q, i){ setTimeout(function(){ tone(q, 0.14, "sine", 0.07); }, i*70); });
+}
+// Books in the stack that were told to move sideways glide to their new place.
+function glideStep(dt){
+  var k = Math.pow(0.002, dt);
+  G.stack.forEach(function(b){
+    if (b.hop) b.hop = Math.abs(b.hop) < 0.5 ? 0 : b.hop * k;     // up or down, only for show
+    if (b.to === undefined) return;
+    b.dx = b.to + (b.dx - b.to) * k;
+    if (Math.abs(b.dx - b.to) < 0.3){ b.dx = b.to; b.to = undefined; }
+  });
+}
+// In level 3 a bat now and then swoops past the tower and mixes up its top BOOKS books:
+// they swap places and end up crooked. No points or lives are lost. The seconds it takes
+// to fly in are the warning.
+var BAT = { LEVEL: 3, FIRST: [6, 12], EVERY: [30, 45], CROSS: 2.4, BOOKS: 12 };
+var bat = {};
+function resetBat(){ bat = { on: false, wait: rnd(BAT.FIRST[0], BAT.FIRST[1]), t: 0, x: 0, y: 0, dir: 1, done: false }; }
+function batStep(dt){
+  var m = bat;
+  if (!m.on){
+    if (G.level < BAT.LEVEL) return;
+    m.wait -= dt;
+    // one visitor at a time, and it needs something to mix
+    if (m.wait > 0 || G.spider || dog.on || butterfly.on || !G.lives || G.stack.length < 4) return;
+    m.on = true; m.t = 0; m.done = false;
+    m.dir = cart.cx > W/2 ? 1 : -1;        // in from the end further from the trolley
+  }
+  m.t += dt;
+  var s = surface(), k = m.t/BAT.CROSS, home = CASE.bottom + 40, off;
+  m.x = W/2 + m.dir * (W/2 + 34) * (2*k - 1);
+  off = (m.x - s.cx)/120;
+  m.y = home + (s.y + G.shift - 26 - home) * Math.exp(-off*off) + (reduce ? 0 : Math.sin(m.t*9)*4);
+  if (!m.done && ((m.x - s.cx)*m.dir >= 0 || k >= 1)){
+    // not while a book is about to land, unless the bat is leaving
+    var soon = G.books.some(function(b){
+      var at = arrival(b.y, b.h, b.vy);
+      return !b.tumble && !b.cat && at > 0 && at < 0.3;
+    });
+    if (!soon || k >= 1){ m.done = true; mixUp(); }
+  }
+  if (k >= 1){ m.on = false; m.wait = rnd(BAT.EVERY[0], BAT.EVERY[1]); }
+}
+function mixUp(){
+  var from = Math.max(0, G.stack.length - BAT.BOOKS), top = G.stack.splice(from), y = 0, i, j, b;
+  top.forEach(function(b){ b.was = y; y += b.h; });
+  var last = top[top.length - 1];
+  for (i = top.length - 1; i > 0; i--){ j = (Math.random()*(i + 1)) | 0; b = top[i]; top[i] = top[j]; top[j] = b; }
+  // the top book always changes, as that is the one that matters
+  if (top.length > 1 && top[top.length - 1] === last){ top[top.length - 1] = top[0]; top[0] = last; }
+  var under = from ? G.stack[from - 1] : null, x = under ? under.to === undefined ? under.dx : under.to : 0, w = under ? under.w : cart.w;
+  y = 0;
+  top.forEach(function(b){
+    b.hop = y - b.was;                     // drawn where it was, then settles
+    y += b.h;
+    b.to = x = clamp(x + pick([-1, 1]) * rnd(0.1, 0.32) * Math.min(w, b.w), -MAX_OFF, MAX_OFF);
+    w = b.w;
+    G.stack.push(b);
+  });
+  G.toast = { text: t("bat"), t: 2 };
+  if (!reduce) G.shake = 4;
+  [1500, 1900, 1400].forEach(function(q, i){ setTimeout(function(){ tone(q, 0.06, "sine", 0.06, q * 1.3); }, i*80); });
+}
 var OFTEN = [1, 0.95, 0.95];                    // how often books fall in each level
+// While a pink cat is in the air, one book fewer falls at a time than usual at this score.
+function crowded(){
+  if (!pinkComing()) return false;
+  var usual = Math.round(arrival(-G.shift - 40, 18, fallSpeed() * 0.92) * 1.15 / waveGap());
+  var top = surface().y;
+  return G.books.filter(function(b){ return !b.cat && !b.tumble && b.y + b.h < top; }).length >= Math.max(1, usual - 1);
+}
+// average seconds between waves of books
+function waveGap(){ return Math.max(0.60, 1.80 - G.score * 0.021) / OFTEN[G.level - 1]; }
 function spawnWave(){
   if (G.pinks && spawnCat("pink")){ G.pinks--; G.spawnIn = 0.6; return; }
   if (G.level >= WHITE_CAT.LEVEL && G.whiteIn <= 0 && spawnCat("white")){
     G.whiteIn = rnd(WHITE_CAT.EVERY[0], WHITE_CAT.EVERY[1]); G.spawnIn = 0.6; return;
   }
-  if (!G.catWaits) G.catWaits = catDue();       // once due, it waits for a safe moment
+  var full = crowded();
+  if (!G.catWaits && !full) G.catWaits = catDue();       // once due, it waits for a safe moment
   if (G.catWaits && spawnCat("black")){ G.catWaits = false; G.spawnIn = 0.6; return; }
-  if (!spawn()){ G.spawnIn = 0.1; return; }     // too crowded, try again shortly
-  if (G.score >= 26 && Math.random() < 0.15) spawn();
-  G.spawnIn = Math.max(0.60, 1.80 - G.score * 0.021) * rnd(0.88, 1.12) / OFTEN[G.level - 1];
+  if (full || !spawn()){ G.spawnIn = 0.1; return; }     // too crowded, try again shortly
+  if (G.score >= 26 && Math.random() < 0.15 && !crowded()) spawn();
+  G.spawnIn = waveGap() * rnd(0.88, 1.12);
 }
 
 /* ---------------- events ---------------- */
@@ -1177,7 +1296,10 @@ function caught(b){
   // the tower may not wander far from the trolley, or its top would leave the screen
   var slide = dx - clamp(dx, -MAX_OFF, MAX_OFF);
   dx -= slide;
-  G.stack.push({ dx: dx, slide: slide, w: b.w, h: b.h, s: b.s, heavy: b.heavy, ant: b.ant, bands: b.bands, pop: 1 });
+  // if the book below is still gliding to a new place, this one goes along
+  var below = G.stack[G.stack.length - 1], to;
+  if (below && below.to !== undefined) to = clamp(dx + below.to - below.dx, -MAX_OFF, MAX_OFF);
+  G.stack.push({ dx: dx, to: to, slide: slide, w: b.w, h: b.h, s: b.s, heavy: b.heavy, metal: b.metal, ant: b.ant, bands: b.bands, pop: 1 });
   b.dead = true;
   G.caught++;
   G.score += points(b);
@@ -1186,6 +1308,11 @@ function caught(b){
   puff(b.cx, surf.y, b.heavy ? 7 : 3, "#8a7f66");
   if (b.heavy) sfxHeavy(); else sfxCatch(G.stack.length);
   if (b.ant){ G.toast = { text: t("ant"), t: 1.6 }; tone(1320, 0.12, "triangle", 0.08); }
+  if (b.metal){
+    G.toast = { text: t(b.metal), t: 1.6 };
+    puff(b.cx, surf.y, 8, b.s.c);
+    tone(1047, 0.14, "sine", 0.08); setTimeout(function(){ tone(b.metal === "gold" ? 1568 : 1319, 0.2, "sine", 0.08); }, 80);
+  }
   while (G.score >= G.pinkAt){ G.pinks++; G.pinkAt += PINK_EVERY; }
   var m = Math.floor(G.score / 10);
   if (m > G.milestone && m < t("dewey").length){
@@ -1214,7 +1341,7 @@ function knockOff(count, dir, label, keep){
   for (var i = 0; i < count && G.stack.length; i++){
     var k = G.stack.pop(), side = i % 2 ? -dir : dir;
     if (!keep) lost += points(k);
-    G.books.push({ cx: cart.cx + k.dx, y: y, w: k.w, h: k.h, s: k.s, heavy: k.heavy, bands: k.bands,
+    G.books.push({ cx: cart.cx + k.dx, y: y, w: k.w, h: k.h, s: k.s, heavy: k.heavy, metal: k.metal, bands: k.bands,
                    rot: 0, vr: side * rnd(3, 7), vx: side * rnd(90, 190), vy: -rnd(120, 260),
                    tumble: true, dead: false });
     y += k.h;
@@ -1284,6 +1411,9 @@ function step(dt){
   roamStep(dt);
   mouseStep(dt);
   if (!calm) spiderStep(fall);
+  glideStep(dt);
+  butterflyStep(dt);
+  batStep(dt);
   lampStep(dt);
   if (!calm){
     G.spawnIn -= fall;
@@ -1361,13 +1491,18 @@ function book(x, y, w, h, s, bands, squash){
   rr(x, y, w, h, r); ctx.fillStyle = s.c; ctx.fill();
   // page block
   var px = x + Math.max(8, w*0.15), pw = w - (px - x) - 2.5;
-  if (pw > 4){
+  var metal = s === METALS.silver.s || s === METALS.gold.s;
+  if (metal){                              // all cover, with a shine across the middle
+    ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(x + 2, y + h*0.24, w - 4, h*0.2);
+    ctx.fillStyle = s.d; ctx.fillRect(px - 1, y + 1, 1.5, h - 2);
+  }
+  else if (pw > 4){
     ctx.fillStyle = PAGE; ctx.fillRect(px, y + 2.2, pw, h - 4.4);
     ctx.fillStyle = PAGE_D;
     for (var i = 1; i < 3; i++) ctx.fillRect(px, y + 2.2 + (h - 4.4) * i/3, pw, 0.8);
   }
   // spine bands
-  ctx.fillStyle = "rgba(215,167,66,.85)";
+  ctx.fillStyle = metal ? s.d : "rgba(215,167,66,.85)";
   for (var g = 0; g < bands; g++){
     var by = y + h * (g + 1)/(bands + 1) - 0.7;
     ctx.fillRect(x + 2.5, by, Math.max(4, w*0.15) - 4, 1.4);
@@ -1375,7 +1510,19 @@ function book(x, y, w, h, s, bands, squash){
   // edges
   ctx.fillStyle = "rgba(255,255,255,.1)"; ctx.fillRect(x + r, y, w - r*2, 1);
   ctx.fillStyle = s.d; ctx.fillRect(x + r, y + h - 1.3, w - r*2, 1.3);
+  if (metal) gleam(x, y, w, h);
   ctx.restore();
+}
+
+// a polished cover: a pale rim and a four-pointed sparkle on the corner
+function gleam(x, y, w, h){
+  ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.2;
+  rr(x + 0.6, y + 0.6, w - 1.2, h - 1.2, 3); ctx.stroke();
+  var cx = x + w - 5, cy = y + 2, a = 7, b = 1.6;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.moveTo(cx, cy - a);
+  ctx.lineTo(cx + b, cy - b); ctx.lineTo(cx + a, cy); ctx.lineTo(cx + b, cy + b); ctx.lineTo(cx, cy + a);
+  ctx.lineTo(cx - b, cy + b); ctx.lineTo(cx - a, cy); ctx.lineTo(cx - b, cy - b); ctx.closePath(); ctx.fill();
 }
 
 function drawCart(){
@@ -1406,7 +1553,7 @@ function drawStack(){
     var b = G.stack[i];
     y -= b.h;
     var x = cart.cx + b.dx - b.w/2 + lean * (i + 1)/n + (b.slide || 0) * b.pop;
-    book(x, y, b.w, b.h, b.s, b.bands, b.pop);
+    book(x, y + (b.hop || 0), b.w, b.h, b.s, b.bands, b.pop);
     if (b.ant && i === n - 1) ant(x + b.w/2, y + b.h * b.pop * 0.34, 1);     // until the next book lands on it
   }
   // brass marker on the top volume
@@ -1630,6 +1777,60 @@ function drawSpider(){
   ctx.beginPath(); ctx.arc(-2, 7, 1.4, 0, 6.2832); ctx.arc(2, 7, 1.4, 0, 6.2832); ctx.fill();
   ctx.restore();
 }
+function drawButterfly(){
+  var f = butterfly;
+  if (!f.on) return;
+  var flap = reduce ? 0.9 : 0.35 + 0.65*Math.abs(Math.sin(f.t * 11));
+  ctx.save();
+  ctx.translate(f.x, f.y);
+  ctx.rotate(f.dir * 0.25);
+  // wings twice: a dark edge first, so they show on every wall
+  [["#3a1c0c", 1.8, "#3a1c0c"], ["#ff9a2e", 0, "#ffc65c"]].forEach(function(c){
+    [-1, 1].forEach(function(d){
+      ctx.save(); ctx.scale(d * flap, 1);
+      ctx.fillStyle = c[0];
+      ctx.beginPath(); ctx.ellipse(9, -6, 9 + c[1], 7 + c[1], -0.6, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = c[2];
+      ctx.beginPath(); ctx.ellipse(7, 6, 6.5 + c[1], 5.5 + c[1], 0.6, 0, 6.2832); ctx.fill();
+      ctx.restore();
+    });
+  });
+  ctx.fillStyle = "#fff6e0";
+  [-1, 1].forEach(function(d){ ctx.beginPath(); ctx.arc(d * 11 * flap, -8, 1.9, 0, 6.2832); ctx.fill(); });
+  ctx.fillStyle = ctx.strokeStyle = "#2a150a"; ctx.lineWidth = 1.2; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.ellipse(0, 0, 1.9, 8, 0, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(-4, -14); ctx.moveTo(0, -7); ctx.lineTo(4, -14); ctx.stroke();
+  ctx.restore();
+}
+function drawBat(){
+  var m = bat;
+  if (!m.on) return;
+  var up = reduce ? 0 : Math.sin(m.t * 20) * 9;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.lineJoin = "round";
+  // pale edge first, so it shows on the wall and against the books
+  [["#efe6ff", 4], ["#4b3a6b", 0]].forEach(function(c){
+    ctx.fillStyle = ctx.strokeStyle = c[0]; ctx.lineWidth = c[1];
+    [-1, 1].forEach(function(d){
+      ctx.beginPath(); ctx.moveTo(d*3, -4);
+      ctx.quadraticCurveTo(d*14, -14 - up, d*30, -6 - up);
+      ctx.quadraticCurveTo(d*25, 0 - up*0.6, d*23, 6 - up*0.5);
+      ctx.quadraticCurveTo(d*17, 0, d*13, 7);
+      ctx.quadraticCurveTo(d*8, 3, d*3, 8);
+      ctx.closePath(); if (c[1]) ctx.stroke(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(d*1, -9); ctx.lineTo(d*6, -17); ctx.lineTo(d*7, -7); ctx.closePath();
+      if (c[1]) ctx.stroke(); ctx.fill();
+    });
+    ctx.beginPath(); ctx.ellipse(0, 2, 6, 9, 0, 0, 6.2832); if (c[1]) ctx.stroke(); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -7, 6.5, 0, 6.2832); if (c[1]) ctx.stroke(); ctx.fill();
+  });
+  ctx.fillStyle = "#ffe066";
+  ctx.beginPath(); ctx.arc(-2.6, -8, 1.6, 0, 6.2832); ctx.arc(2.6, -8, 1.6, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  [-1, 1].forEach(function(d){ ctx.beginPath(); ctx.moveTo(d*0.8, -4); ctx.lineTo(d*2.8, -4); ctx.lineTo(d*1.8, -0.8); ctx.closePath(); ctx.fill(); });
+  ctx.restore();
+}
 // a cat that is falling, or running off afterwards
 function drawCat(b){
   var cy = b.y + b.h/2, shelf = b.shelfY - G.shift, c = b.pink ? PINK : b.white ? WHITE : BLACK;
@@ -1806,6 +2007,8 @@ function render(){
 
   drawSlow();
   drawSpider();
+  drawButterfly();
+  drawBat();
   drawBanner();
   drawToast();
   ctx.restore();
@@ -1966,7 +2169,7 @@ addEventListener("resize", function(){ resize(); tiltSync(); });
 /* ---------------- boot + hot reload state ---------------- */
 function start(saved){
   resize();
-  buildCase(); resetRoam(); resetMouse(); resetDog();
+  buildCase(); resetRoam(); resetMouse(); resetDog(); resetButterfly(); resetBat();
   loadProfiles();
   initLang();
   if (saved && saved.player) player = cleanName(saved.player);
@@ -1983,7 +2186,8 @@ function start(saved){
     G.levelsDone = G.score >= LEVELS[LEVELS.length - 1];
     G.pinkAt = (Math.floor(G.score / PINK_EVERY) + 1) * PINK_EVERY;
     G.stack = saved.stack.map(function(r){
-      return { dx: r[0], w: r[1], h: r[2], s: SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, ant: !!r[6], pop: 0 };
+      var metal = METALS[r[7]] ? r[7] : null;
+      return { dx: r[0], w: r[1], h: r[2], metal: metal, s: metal ? METALS[metal].s : SPINES[r[3]] || SPINES[0], heavy: !!r[4], bands: r[5] || 2, ant: !!r[6], pop: 0 };
     });
     G.shift = Math.max(0, SCROLL_AT - (CART_TOP - stackH()));
     G.phase = "paused"; show(cardPause);
@@ -1997,7 +2201,7 @@ if (window.claude && window.claude.hot && window.claude.hot.snapshot){
       best: G.best, score: G.score, lives: G.lives, player: player,
       phase: G.phase === "play" ? "play" : "idle",
       stack: G.stack.slice(0, 120).map(function(b){
-        return [Math.round(b.dx*10)/10, Math.round(b.w), Math.round(b.h), SPINES.indexOf(b.s), b.heavy ? 1 : 0, b.bands, b.ant ? 1 : 0];
+        return [Math.round(b.dx*10)/10, Math.round(b.w), Math.round(b.h), SPINES.indexOf(b.s), b.heavy ? 1 : 0, b.bands, b.ant ? 1 : 0, b.metal || ""];
       })
     };
   });
