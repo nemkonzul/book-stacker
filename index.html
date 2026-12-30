@@ -270,10 +270,10 @@ var TEXT = {
   en: {
     docTitle: "Night shift at the library", canvas: "Book stacking game",
     livesTip: "Books you may still drop", placeholder: "Who is on tonight?", player: "Player", cat: "Miaow!", whiteCat: "Miaow! \u22122 books, points kept", pinkLife: "Purr! +1 life", pinkFull: "Purr!", pinkSave: "Purr! That drop won't count", lastChance: "Last chance: catch the pink cat!", spider: "Spider!", dog: "Woof! Nothing falls for a bit",
-    levelWord: "Level", level: "Level {n}", levelsDone: "All levels done!",
+    levelWord: "Level", level: "Level {n}",
     mouse: "Squeak! Slower books", ant: "Ant! Double points", silver: "Silver book! 3 points", gold: "Golden book! 5 points", butterfly: "Butterfly! Straight as a ruler", bat: "Bat! All mixed up",
     lamp: "The lamp is failing\u2026",
-    levelNote: ["Reach 40 points for level 2", "Watch out for the spider", "Reach 120 points to finish", "Now go for the record"],
+    levelNote: ["Reach 40 points for level 2", "Watch out for the spider", "Reach 120 points for level 4", "Reach 150 points to win"],
     soundOn: "Sound on", soundOff: "Sound off",
     tiltOn: "Tilt steering: on", tiltOff: "Tilt steering: off", tiltBlocked: "Tilt steering: not allowed",
     noScores: "No scores posted yet. Yours would be the first.",
@@ -283,6 +283,7 @@ var TEXT = {
     noAnswer: "The board did not answer.",
     unreadable: "The board could not be read.",
     notAllowed: "Your score is kept on this device; this view may not post to the board.",
+    won: ["Every book <em>in its place</em>", "150 points and all four levels. The library is yours."],
     // game over: [score below, title, note]
     over: [
       [1, "Not one book", "The trolley never got under a single volume."],
@@ -307,10 +308,10 @@ var TEXT = {
     board: "Ranglista",
     docTitle: "Éjszakai műszak a könyvtárban", canvas: "Könyvtornyos ügyességi játék",
     livesTip: "Ennyi könyvet ejthetsz még le", placeholder: "Ki van ma szolgálatban?", player: "Játékos", cat: "Miau!", whiteCat: "Miau! \u22122 könyv, a pont marad", pinkLife: "Macsek! +1 élet", pinkFull: "Macsek!", pinkSave: "Macsek! Az a könyv nem számít", lastChance: "Utolsó esély: kapd el a rózsaszín macskát!", spider: "Pók!", dog: "Vau! Most nem hullik semmi",
-    levelWord: "Szint", level: "{n}. szint", levelsDone: "Minden szint kész!",
+    levelWord: "Szint", level: "{n}. szint",
     mouse: "Cin-cin! Lassabb könyvek", ant: "Hangya! Dupla pont", silver: "Ezüstkönyv! 3 pont", gold: "Aranykönyv! 5 pont", butterfly: "Pillangó! Nyílegyenes a torony", bat: "Denevér! Minden összekeveredett",
     lamp: "Pislákol a lámpa\u2026",
-    levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a pókkal!", "120 pontnál teljesíted", "Most jöhet a rekord!"],
+    levelNote: ["40 ponttól jön a 2. szint", "Vigyázz a pókkal!", "120 ponttól jön a 4. szint", "150 pontnál nyersz!"],
     soundOn: "Hang be", soundOff: "Hang ki",
     tiltOn: "Döntéses irányítás: be", tiltOff: "Döntéses irányítás: ki", tiltBlocked: "Döntéses irányítás: nincs engedély",
     noScores: "Még nincs eredmény. A tiéd lehet az első.",
@@ -320,6 +321,7 @@ var TEXT = {
     noAnswer: "A ranglista nem válaszol.",
     unreadable: "A ranglistát nem sikerült beolvasni.",
     notAllowed: "Az eredményed ezen az eszközön megmarad, de innen nem kerülhet fel a ranglistára.",
+    won: ["Minden könyv <em>a helyén</em>", "150 pont és mind a négy szint. Tiéd a könyvtár!"],
     over: [
       [1, "Egyetlen könyv sem", "A kocsi egyetlen kötet alá sem ért oda."],
       [8, "Rövid <em>műszak</em>", "Előbb a lassúkat kapd el, a gyorsakat pedig figyeld időben."],
@@ -362,7 +364,7 @@ var G = {
   score: 0, lives: 3, best: 0,
   books: [], stack: [], puffs: [], toast: null,
   shift: 0, shake: 0, flash: 0, glow: 0,
-  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, levelsDone: false, slow: 0, slowFor: 1, whiteIn: 10, lampBad: false, lampT: 0, dark: 0, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
+  spawnIn: 0.55, sinceCat: 0, catWaits: false, pinkAt: 50, pinks: 0, level: 1, won: false, slow: 0, slowFor: 1, whiteIn: 10, lampBad: false, lampT: 0, dark: 0, banner: null, spider: null, spiderIn: 0, milestone: 0, caught: 0
 };
 var cart = { cx: W/2, vx: 0, w: 92 };
 var keys = {};
@@ -714,18 +716,18 @@ function surface(){
 }
 
 /* ---------------- levels ---------------- */
-// Points that finish levels 1, 2 and 3. After the last one play simply goes on.
+// Points that finish each level. Finishing the last one wins the game.
 // A level, once reached, is kept even if a cat or spider takes points away.
-var LEVELS = [40, 80, 120];
+var LEVELS = [40, 80, 120, 150], WIN = LEVELS[LEVELS.length - 1];
 function setLevel(n){ G.level = n; wallGrad = null; }
 function showLevel(){
-  G.banner = { text: G.levelsDone ? t("levelsDone") : t("level").replace("{n}", G.level),
-               note: t("levelNote")[G.levelsDone ? 3 : G.level - 1], t: 2.6 };
+  G.banner = { text: t("level").replace("{n}", G.level),
+               note: t("levelNote")[G.level - 1], t: 2.6 };
 }
 function levelCheck(){
-  if (G.levelsDone || G.score < LEVELS[G.level - 1]) return;
-  if (G.level === LEVELS.length) G.levelsDone = true;
-  else setLevel(G.level + 1);
+  if (G.score < LEVELS[G.level - 1]) return;
+  if (G.level === LEVELS.length){ win(); return; }
+  setLevel(G.level + 1);
   showLevel();
   G.toast = null;
   G.spawnIn += 1.2;                        // a short breather
@@ -779,7 +781,7 @@ function reset(){
   G.spawnIn = 0.55; G.sinceCat = 0; G.catWaits = false; G.pinkAt = PINK_EVERY; G.pinks = 0;
   G.spider = null; G.spiderIn = rnd(4, 10);
   G.lampBad = false; G.dark = 0; G.slow = 0; G.whiteIn = rnd(6, 14);
-  setLevel(1); G.levelsDone = false; showLevel();
+  setLevel(1); G.won = false; showLevel();
   buildCase(); resetRoam(); resetMouse(); resetDog(); resetButterfly(); resetBat();
   cart.cx = W/2; cart.vx = 0;
   hudSync();
@@ -790,6 +792,13 @@ function play(){
   G.phase = "play"; show(null); audio();
 }
 function pause(){ if (G.phase !== "play") return; G.phase = "paused"; show(cardPause); }
+// The top score is exactly WIN, however many points the last book was worth.
+function win(){
+  G.score = WIN; G.won = true;
+  G.toast = G.banner = null;
+  [523, 659, 784, 1047, 1319, 1568].forEach(function(f, i){ setTimeout(function(){ tone(f, 0.24, "triangle", 0.1); }, i*120); });
+  over();
+}
 function over(){
   G.phase = "over";
   if (G.score > G.best){ G.best = G.score; store(LS_BEST, G.best); }
@@ -807,7 +816,7 @@ function over(){
 }
 
 function overText(){
-  var row = t("over").filter(function(o){ return G.score < o[0]; })[0];
+  var row = G.won ? [0].concat(t("won")) : t("over").filter(function(o){ return G.score < o[0]; })[0];
   document.getElementById("overTitle").innerHTML = row[1];
   document.getElementById("overNote").textContent = row[2];
 }
@@ -848,7 +857,7 @@ function refillCase(dt){
 
 /* ---------------- spawning ---------------- */
 // Typical falling speed. It climbs with the score; EASE scales it by level.
-var EASE = [1, 1, 0.95];
+var EASE = [1, 1, 0.95, 0.95];
 function fallSpeed(){ return Math.min(400, 118 + G.score * 2.5) * EASE[G.level - 1]; }
 // Seconds until a book falling at speed vy is level with the top of the stack.
 function arrival(y, h, vy){ return (surface().y - y - h)/vy; }
@@ -1033,7 +1042,7 @@ function roamFlees(dt){
 // A mouse shows up now and then and the cat chases it round the shelves. In the
 // end it slips into a gap or falls off. Catch it and the books fall slower for a bit.
 var MOUSE = { FROM: 5, REST: [12, 20], RUN: [4, 7], FALLS: 0.75, SPEED: 160, w: 30, h: 16,
-              SLOW: 0.6, FOR: [15, 20, 20] };   // speed while it lasts, and seconds it lasts in each level
+              SLOW: 0.6, FOR: [15, 20, 20, 20] };   // speed while it lasts, and seconds it lasts in each level
 var mouse = {};
 function resetMouse(){ mouse = { on: false, wait: rnd(6, 14), x: 0, y: 0, row: 0, dir: 1, left: 0, turn: 0, falls: false }; }
 function mouseStep(dt){
@@ -1106,10 +1115,10 @@ function spawnCat(kind){
   }
   return false;
 }
-// A spider on a thread, brown in level 2 and red with a black cross in level 3. It dangles under the bookcase as a warning, plunges
+// A spider on a thread, brown in level 2 and red with a black cross from level 3. It dangles under the bookcase as a warning, plunges
 // to the top of the stack and springs back. Touching it costs KNOCKS books, by level.
 // The timings are seconds since it appeared.
-var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: [0, 6, 8], PLUNGE: 0.95, DOWN: 1.28, BACK: 1.46, GONE: 1.76, r: 11 };
+var SPIDER = { LEVEL: 2, EVERY: [16, 28], KNOCKS: [0, 6, 8, 8], PLUNGE: 0.95, DOWN: 1.28, BACK: 1.46, GONE: 1.76, r: 11 };
 // Would a book landing at cx in "at" seconds force the player under the spider?
 function spiderClash(cx, at, t){
   return Math.abs(cx - (G.spider ? G.spider.x : 0)) < 120 && at > SPIDER.PLUNGE - 0.35 - t && at < SPIDER.GONE + 0.35 - t;
@@ -1204,16 +1213,16 @@ function glideStep(dt){
     if (Math.abs(b.dx - b.to) < 0.3){ b.dx = b.to; b.to = undefined; }
   });
 }
-// In level 3 a bat now and then swoops past the tower and mixes up its top BOOKS books:
+// From FROM points a bat now and then swoops past the tower and mixes up its top BOOKS books:
 // they swap places and end up crooked. No points or lives are lost. The seconds it takes
 // to fly in are the warning.
-var BAT = { LEVEL: 3, FIRST: [6, 12], EVERY: [30, 45], CROSS: 2.4, BOOKS: 12 };
+var BAT = { FROM: 70, FIRST: [6, 12], EVERY: [30, 45], CROSS: 2.4, BOOKS: 12 };
 var bat = {};
 function resetBat(){ bat = { on: false, wait: rnd(BAT.FIRST[0], BAT.FIRST[1]), t: 0, x: 0, y: 0, dir: 1, done: false }; }
 function batStep(dt){
   var m = bat;
   if (!m.on){
-    if (G.level < BAT.LEVEL) return;
+    if (G.score < BAT.FROM) return;
     m.wait -= dt;
     // one visitor at a time, and it needs something to mix
     if (m.wait > 0 || G.spider || dog.on || butterfly.on || !G.lives || G.stack.length < 4) return;
@@ -1255,7 +1264,7 @@ function mixUp(){
   if (!reduce) G.shake = 4;
   [1500, 1900, 1400].forEach(function(q, i){ setTimeout(function(){ tone(q, 0.06, "sine", 0.06, q * 1.3); }, i*80); });
 }
-var OFTEN = [1, 0.95, 0.95];                    // how often books fall in each level
+var OFTEN = [1, 0.95, 0.95, 0.95];                    // how often books fall in each level
 // While a pink cat is in the air, one book fewer falls at a time than usual at this score.
 function crowded(){
   if (!pinkComing()) return false;
@@ -1570,11 +1579,13 @@ function drawStack(){
 var wallGrad = null;
 var WALLS = [["#5c7089", "#4c5e74", "#364456"],    // level 1: blue
              ["#cfa646", "#b48c36", "#7f6026"],    // level 2: mustard
-             ["#45c4ba", "#2ea8a2", "#1d7274"]];   // level 3: bright teal
-// while the mouse's slowdown lasts, levels 2 and 3 change shade
+             ["#45c4ba", "#2ea8a2", "#1d7274"],    // level 3: bright teal
+             ["#8d5688", "#6f406c", "#432643"]];   // level 4: deep plum
+// while the mouse's slowdown lasts, every level but the first changes shade
 var SLOW_WALLS = [null,
                   ["#a88a45", "#8f7338", "#64502a"],    // level 2: soft mustard
-                  ["#2f938f", "#257b7a", "#1a5457"]];   // level 3: deep teal
+                  ["#2f938f", "#257b7a", "#1a5457"],    // level 3: deep teal
+                  ["#a884a6", "#8a6889", "#594259"]];   // level 4: dusty lilac
 function shade(cols){
   if (!cols) return null;
   var g = ctx.createLinearGradient(0, 0, 0, H);
@@ -2179,11 +2190,10 @@ function start(saved){
   initBoard();
   mountBoard("mountTitle");
   if (saved && saved.stack && saved.phase === "play"){
-    G.score = saved.score | 0;
+    G.score = Math.min(saved.score | 0, WIN - 1);
     G.lives = clamp(saved.lives | 0, 1, 3);
     G.milestone = Math.floor(G.score / 10);
     while (G.level < LEVELS.length && G.score >= LEVELS[G.level - 1]) setLevel(G.level + 1);
-    G.levelsDone = G.score >= LEVELS[LEVELS.length - 1];
     G.pinkAt = (Math.floor(G.score / PINK_EVERY) + 1) * PINK_EVERY;
     G.stack = saved.stack.map(function(r){
       var metal = METALS[r[7]] ? r[7] : null;
